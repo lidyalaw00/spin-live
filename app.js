@@ -82,7 +82,7 @@ async function refresh(){
 }
 function login(){
 app.innerHTML='<section class=quiz><h1>Instructor sign in</h1><form id=login><label class=field>Instructor key<input type=password id=secret required autocomplete=current-password></label><button class=primary>Sign in</button></form></section>'
-$('login').onsubmit=async e=>{e.preventDefault();host=$('secret').value;try{await api('setup');sessionStorage.spinInstructor=host;location.replace(location.pathname+'?instructor')}catch(e){host='';error(e)}}
+$('login').onsubmit=async e=>{e.preventDefault();host=$('secret').value;try{await api('setup');sessionStorage.spinInstructor=host;location.replace(location.pathname+'?instructor'+(code?'&room='+encodeURIComponent(code):''))}catch(e){host='';error(e)}}
 }
 if(host)$('role').innerHTML='<a href="./?instructor">Course dashboard</a> '+'Instructor <a href="./" onclick="sessionStorage.removeItem(\'spinInstructor\')">Sign out</a>' 
 if(query.has('instructor')&&!host)login();else if(!code){if(host)setup().catch(e=>{sessionStorage.removeItem('spinInstructor');host='';login();error(e)});else landing()}else{

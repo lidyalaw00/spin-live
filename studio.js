@@ -9,8 +9,59 @@ async function call(op,body={}){
  let res=await fetch(API_BASE+'/api',{method:'POST',body:JSON.stringify({op,host:admin?host:undefined,session:admin?undefined:session,...body})})
  if(!res.headers.get('content-type')?.includes('application/json'))throw Error('Classroom unavailable. Please try again shortly.');let v=await res.json();if(v.error)throw Error(v.error);return v
 }
-function signout(){for(let k of Object.keys(sessionStorage))if(k.startsWith('draft-'))sessionStorage.removeItem(k);sessionStorage.removeItem('spinInstructor');sessionStorage.removeItem('spinSession');if(demo){admin=true;session='';go('Overview')}else location.href='./'}
+async function signout(){if(admin&&host&&!demo)await call('staffOut').catch(()=>{});for(let k of Object.keys(sessionStorage))if(k.startsWith('draft-'))sessionStorage.removeItem(k);sessionStorage.removeItem('spinInstructor');sessionStorage.removeItem('spinSession');if(demo){admin=true;session='';go('Overview')}else location.href='./'}
+function staffLogin(mode='email'){
+ admin=true;tab='Login';host='';sessionStorage.removeItem('spinInstructor')
+ const key=mode==='key',invite=mode==='ta',verify=mode==='verify'
+ root.innerHTML='<div class=login>'+brand+'<section><h1>'+(key?'Instructor setup':invite?'TA access':verify?'Check your email':'Staff sign in')+'</h1><p class=muted>'+
+ (key?'Use the instructor key for setup or recovery. Keep it private.':invite?'Enter the email and one-use code your instructor gave you.':verify?'If '+E(loginMail)+' is on the teaching team, a code will arrive shortly. It expires in 10 minutes.':'Instructors and teaching assistants can use their registered email.')+'</p><form id=auth>'+
+ (key?F('Instructor key','key','','password'):verify?F('Six-digit code','pin'):F('Staff email','email',loginMail,'email')+(invite?F('One-use TA code','access','','password'):''))+
+ '<p></p><button class=primary>'+(key||invite?'Sign in':verify?'Verify code':'Send sign-in code')+'</button></form><p id=check class=muted></p>'+
+ (mode==='email'?'<div class=alt>'+B('First time? Use instructor key', "staffLogin(\'key\')",'link')+B('Use a TA code',"staffLogin(\'ta\')",'link')+'</div>':B('Back to email sign-in','staffLogin()','link'))+
+ '<p><a href="./">Student sign in</a></p></section></div>'
+ if(verify)Object.assign($('pin'),{inputMode:'numeric',autoComplete:'one-time-code',maxLength:6,pattern:'[0-9]{6}'})
+ if($('email'))$('email').autocomplete='email'
+ const hint=$('check')
+ if(mode==='email')fetch(API_BASE+'/health',{cache:'no-store'}).then(r=>r.json()).then(s=>hint.textContent=s.ready?'Classroom connected · Email configured':'Email setup pending').catch(()=>hint.textContent='Cannot reach the classroom.')
+ $('auth').onsubmit=async e=>{
+ e.preventDefault();if(busy)return;busy=true
+ let submit=e.target.querySelector('button');submit.disabled=true
+ try{
+ if($('email'))loginMail=$('email').value.trim().toLowerCase()
+ if(mode==='email'){await call('staffOtp',{email:loginMail});return staffLogin('verify')}
+ let v=key?await call('staffKey',{host:$('key').value.trim()}):await call(invite?'staffInvite':'staffVerify',{email:loginMail,pin:$(invite?'access':'pin').value.trim()})
+ host=v.session;sessionStorage.spinInstructor=host
+ await enterStaff()
+ }finally{busy=false;submit.disabled=false}
+ }
+}
+async function enterStaff(){
+ await go('Overview')
+ if(data.recovery&&!data.team?.some(x=>x.role==='owner')){tab='Team';render();return}
+ if(query.has('live'))location.replace('live.html?instructor'+(/^\d{6}$/.test(query.get('room'))?'&room='+query.get('room'):''))
+}
+function teamView(){
+ const owner=data.team.find(t=>t.role==='owner'),tas=data.team.filter(t=>t.role==='ta')
+ return title('Teaching team','Each staff member signs in separately.')+
+ '<section><h2>Instructor email</h2>'+(data.recovery?'<p>Save your email once. Next time, choose Send sign-in code. If you use the Resend test sender, use your Resend account email.</p><form onsubmit="saveMember(event,true)">'+F('Your sign-in email','ownerEmail',owner?.email,'email')+'<p></p><button class=primary>Save instructor email</button></form>':E(owner?.email)+'<p class=muted>Sign in with the instructor key to change this address.</p>')+
+ '</section><section><h2>Teaching assistants</h2><p>TAs can run live quizzes, view results and grade answers. Only you can manage the roster, assign make-ups, release grades and change team access.</p><form onsubmit="saveMember(event,false)">'+F('TA email','taEmail','','email')+'<p></p><button class=primary>Add TA</button></form><p>Share the staff sign-in page with your TAs. If email delivery is limited, generate a one-use code and share it privately.</p><a href="./?instructor">'+E(location.origin+location.pathname+'?instructor')+'</a><div id=issued></div>'+
+ tas.map((t,i)=>'<div class="between line"><b>'+E(t.email)+'</b><div class=row>'+B('Get one-use code','manageTA('+i+',false)')+B('Remove','manageTA('+i+',true)')+'</div></div>').join('')+'</section>'
+}
+async function saveMember(e,owner){
+ e.preventDefault()
+ let email=$(owner?'ownerEmail':'taEmail').value.trim().toLowerCase()
+ if(!confirm((owner?'Allow full instructor access for ':'Give TA access to ')+email+'?'))return
+ await call(owner?'ownerEmail':'addTA',{email});await go('Team');say(owner?'Email saved. Use email sign-in next time.':'TA added. No email invitation was sent.')
+}
+async function manageTA(i,remove){
+ let email=data.team.filter(t=>t.role==='ta')[i].email
+ if(remove&&!confirm('Revoke access and active sessions for '+email+'?'))return
+ const result=await call(remove?'removeTA':'issueTA',{email})
+ if(remove)return go('Team')
+ $('issued').innerHTML='<p class=box>Private code for '+E(email)+' · Valid once for 1 hour. Replaces any previous unused code.<br><input readonly aria-label="One-use code" onclick="this.select()" value="'+E(result.pin)+'"></p>'
+}
 function login(teacher=false,code=false){
+ if(teacher)return staffLogin()
  admin=teacher;tab='Login'
  root.innerHTML='<div class=login>'+brand+'<section><h1>'+(teacher?'Instructor sign in':code?'Check your email':'Student sign in')+'</h1><p class=muted>'+(teacher?'Enter your private instructor key.':code?'If '+E(loginMail)+' is on the roster, a code will arrive shortly. Valid for 10 minutes.':'Use the university email listed in Moodle.')+'</p>'+(demo?'<div class=box>Sandbox only · No email is sent.'+(code?' Your test code is <b>482316</b>.':' Choose a sample student below.')+'</div>':'')+'<form id=auth>'+(teacher?F('Instructor key','key','','password'):code?F('Six-digit code','pin'):demo?'<select class=grade id=email>'+data.roster.map(x=>option(x.email,x.name+' · '+x.email,data.jobs[0]?.ids[0]===x.id)).join('')+'</select>':F('University email','email',loginMail,'email'))+'<p></p><button class=primary>'+(teacher?'Sign in':code?'Verify code':'Send sign-in code')+'</button></form><br>'+(demo?B('Back to instructor','signout()'):code?B('Change email or resend','login()'):'<a href="'+(teacher?'./':'?instructor')+'">'+(teacher?'Student sign in':'Instructor sign in')+'</a>')+'</section></div>'
  if(code)Object.assign($('pin'),{inputMode:'numeric',autoComplete:'one-time-code',maxLength:6,pattern:'[0-9]{6}'})
@@ -30,14 +81,16 @@ async function go(t,id=selected){
  let n=++seq;let d=await call('desk');if(n!==seq)return;data=d;tab=t;selected=id||d.jobs[0]?.id||'';if(!job())selected=d.jobs[0]?.id||'';qi=0;render()
 }
 function render(){
- let names=['Overview','Roster','Make-ups','Grading','Gradebook']
- root.innerHTML='<aside>'+brand+'<small>QUANTUM MECHANICS</small>'+names.map((t,i)=>B('<i>'+['▦','♙','◷','✓','▤'][i]+'</i>'+t,"go('"+t+"')",t===tab?'active':'')).join('')+(demo?'':'<a href="live.html?instructor"><i>◉</i>Live classroom</a>')+'<div class=bottom></div>'+(demo?B('Reset sample data','resetDemo()'):B('Sign out','signout()'))+'</aside><div class=shell><header><b>Quantum Mechanics</b><div class=row>'+(demo?tag('Sandbox · fictional data','yellow')+B('Try student login','login()'):tag('Instructor')+B('Refresh',"go(tab)"))+'</div></header><main id=page></main></div>'
- $('page').innerHTML=({Overview:overview,Roster:roster,'Make-ups':makeups,Grading:grading,Gradebook:book})[tab]()
+ let names=data.role==='ta'?['Overview','Grading','Gradebook']:['Overview','Roster','Make-ups','Grading','Gradebook']
+ if(data.role==='owner')names.push('Team')
+ root.innerHTML='<aside>'+brand+'<small>QUANTUM MECHANICS</small>'+names.map((t,i)=>B('<i>'+['▦','♙','◷','✓','▤','⚙'][i]+'</i>'+t,"go('"+t+"')",t===tab?'active':'')).join('')+(demo?'':'<a href="live.html?instructor"><i>◉</i>Live classroom</a>')+'<div class=bottom></div>'+(demo?B('Reset sample data','resetDemo()'):B('Sign out','signout()'))+'</aside><div class=shell><header><b>Quantum Mechanics</b><div class=row>'+(demo?tag('Sandbox · fictional data','yellow')+B('Try student login','login()'):tag(data.role==='ta'?'Teaching assistant':'Instructor')+B('Refresh',"go(tab)"))+'</div></header><main id=page></main></div>'
+ $('page').innerHTML=({Overview:overview,Roster:roster,'Make-ups':makeups,Grading:grading,Gradebook:book,Team:teamView})[tab]()
 }
 function title(t,sub,action=''){return '<div class=between><div><h1>'+t+'</h1><div class=muted>'+sub+'</div></div>'+action+'</div>'}
 function table(h,rs){return '<div class=scroll><table><thead><tr>'+h.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rs.map(a=>'<tr>'+a.map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
 function overview(){
  let n=data.jobs.reduce((s,j)=>s+pending(j),0)
+ if(data.role==='ta')return title('Teaching assistant','Quantum Mechanics','<a class="primary startclass" href="live.html?instructor">Live classroom</a>')+'<section><h2>'+n+' make-up answers to review</h2>'+B('Open grading',"go('Grading')")+'</section><section>Open the live classroom to manage rooms or grade a live quiz.</section>'
  if(!data.roster.length)return title('Set up your class','Start with your Moodle student list.')+'<section><h2>Import your roster</h2><p>Choose a CSV with student IDs, names and university emails. You can check it before saving.</p>'+B('Import Moodle roster',"go('Roster')",'primary')+'</section>'
  return title('Class dashboard','Quantum Mechanics · '+data.roster.length+' students','<div class=row>'+B('Assign make-up 補考',"go('Make-ups')",demo?'primary':'')+(demo?'':'<a class="primary startclass" href="live.html?instructor">Start live quiz</a>')+'</div>')+'<div class=grid>'+[['Students',data.roster.length,'♙','Roster'],['Make-ups',data.jobs.length,'◷','Make-ups'],['To grade',n,'✓','Grading']].map(([s,num,i,t])=>'<div class=card><span class=tile>'+i+'</span><small>'+s+'</small><div class=stat>'+num+'</div>'+B(t==='Grading'?'Review':'View',"go('"+t+"')",'link')+'</div>').join('')+'</div><section><h2>Make-up quizzes · 補考</h2>'+(data.jobs.length?table(['Assessment','Status','Finished','Due',''],data.jobs.map(j=>[E(j.title),status(j),j.attempts.filter(x=>x.done).length+' / '+j.ids.length,date(j.end),B('Review',"go('Grading','"+j.id+"')")])):'No make-ups assigned yet.')+'</section><section><h2>Short answers awaiting review</h2>'+(n?data.jobs.map(j=>j.qs.map((q,i)=>{let a=j.attempts.filter(x=>x.answers[i]?.score===null);return a.length?'<div class="between line"><div class=grow><small>'+E(j.title)+' · '+a.length+' responses</small><div>'+E(q.title)+'</div></div>'+B('Grade groups',"selected='"+j.id+"';qi="+i+";tab='Grading';render()")+'</div>':''}).join('')).join(''):'No pending answers.')+'</section>'
 }
@@ -59,10 +112,20 @@ function makeups(){
  return title('Assign make-up · 補考','One timed attempt per selected student. Times use your browser’s time zone.')+'<form onsubmit="event.preventDefault();assign()"><section>'+F('Quiz title','title','QM · Make-up '+(data.jobs.length+1))+'<div class="grid fields">'+F('Opens','start',dt(now()),'datetime-local')+F('Closes','end',dt(now()+86400000),'datetime-local')+F('Minutes','minutes',15,'number')+'</div><label class=field>Source<select id=source onchange="pool()">'+option('','QM question bank')+data.live.map(l=>option(l.code,'Released live quiz #'+l.code)).join('')+'</select></label><label class=field>Grade policy<select id=policy><option value=missing>Replace missing score only</option><option value=higher>Keep higher percentage</option><option value=separate>Separate make-up score</option></select></label><p class=muted>Original scores come from a selected live quiz. Standalone make-ups have no original score.</p></section><section><h2>Eligible students</h2><input placeholder="Search name or ID" oninput="filterPeople(this.value)"><div style="max-height:250px;overflow:auto">'+data.roster.map((x,i)=>'<label class="row line person"><input type=checkbox name=people value="'+i+'">'+E(x.name)+' <small>'+E(x.id)+'</small></label>').join('')+'</div></section><section><h2>Questions</h2><div id=pool>'+items(data.bank)+'</div></section><button class=primary>Assign selected students</button></form>'
 }
 function filterPeople(v){document.querySelectorAll('.person').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(v.toLowerCase())?'flex':'none')}
-function items(qs){return qs.map((q,i)=>'<label class="row line"><input name=item type=checkbox value='+i+' '+(i<3?'checked':'')+'><span class=grow>'+E(q.title)+'</span><small>'+q.points+' pts</small></label>').join('')}
+function items(qs){
+ const groups=new Map()
+ qs.forEach((q,i)=>{let name=q.section||'Other questions';if(!groups.has(name))groups.set(name,[]);groups.get(name).push(i)})
+ return [...groups].map(([name,ids],n)=>'<details class=topic onchange="countItems(this)" '+(!n?'open':'')+'><summary>'+E(name)+' <small>'+ids.filter(i=>i<3).length+' / '+ids.length+'</small></summary><button type=button onclick="pickTopic(this)">'+(ids.every(i=>i<3)?'Clear section':'Select section')+'</button>'+ids.map(i=>'<label class="row line"><input name=item type=checkbox value='+i+' '+(i<3?'checked':'')+'><span class=grow>'+E(qs[i].title)+'</span><small>'+qs[i].points+' pts</small></label>').join('')+'</details>').join('')
+}
+function pickTopic(el){let nodes=[...el.parentElement.querySelectorAll('input')],on=nodes.some(x=>!x.checked);nodes.forEach(x=>x.checked=on);countItems(el.parentElement)}
+function countItems(topic){
+ const all=topic.querySelectorAll('input').length,used=topic.querySelectorAll('input:checked').length
+ topic.querySelector('small').textContent=used+' / '+all
+ topic.querySelector('button').textContent=all===used?'Clear section':'Select section'
+}
 function pool(){$('pool').innerHTML=items(data.live.find(x=>x.code===$('source').value)?.qs||data.bank)}
 async function assign(){if(busy)return;busy=true;try{let vals=n=>[...document.querySelectorAll('input[name='+n+']:checked')].map(x=>+x.value)
- let {id}=await call('assign',{title:$('title').value,source:$('source').value,policy:$('policy').value,start:+new Date($('start').value),end:+new Date($('end').value),minutes:+$('minutes').value,ids:vals('people').map(i=>data.roster[i].id),items:vals('item')})
+ let {id}=await call('assign',{title:$('title').value,source:$('source').value,policy:$('policy').value,start:+new Date($('start').value),end:+new Date($('end').value),minutes:+$('minutes').value,ids:vals('people').map(i=>data.roster[i].id),items:vals('item').sort((a,b)=>a-b)})
  await go('Overview',id);say('Assigned. Students can sign in to view the quiz.')}finally{busy=false}}
 function selector(){return '<label class=field>Assessment<select onchange="selected=this.value;qi=0;render()">'+data.jobs.map(j=>option(j.id,j.title,j.id===selected)).join('')+'</select></label>'}
 let groups=[]
@@ -73,7 +136,7 @@ function grading(){
  if(a.score===null&&q.type==='short'){if(!map.has(a.value))map.set(a.value,[]);map.get(a.value).push(x)}
  else groups.push([x])}
  groups=[...map.values(),...groups]
- return title('Grade answers',pending(j)+' awaiting review across all questions',j.released?tag('Released','green'):B('Release grades','release()','primary'))+'<section>'+selector()+'<label class=field>Question<select onchange="qi=+this.value;render()">'+j.qs.map((x,i)=>option(i,'Q'+(i+1)+' · '+x.title,i===qi)).join('')+'</select></label><h2>'+E(q.title)+'</h2><div class=box><b>Grading guide · '+q.points+' pts</b><br>'+E(q.why)+'</div><p class=muted>Matching pending text is grouped exactly. Uncheck anyone who needs separate feedback.</p></section>'+groups.map((g,i)=>{
+ return title('Grade answers',pending(j)+' awaiting review across all questions',j.released?tag('Released','green'):data.role==='ta'?tag('Instructor releases grades'):B('Release grades','release()','primary'))+'<section>'+selector()+'<label class=field>Question<select onchange="qi=+this.value;render()">'+j.qs.map((x,i)=>option(i,'Q'+(i+1)+' · '+x.title,i===qi)).join('')+'</select></label><h2>'+E(q.title)+'</h2><div class=box><b>Grading guide · '+q.points+' pts</b><br>'+E(q.why)+'</div><p class=muted>Matching pending text is grouped exactly. Uncheck anyone who needs separate feedback.</p></section>'+groups.map((g,i)=>{
  let a=g[0].answers[qi];return '<section><div class=between><b>'+g.length+' response'+(g.length===1?'':'s')+'</b>'+tag(a.score===null?'Pending':a.score+' / '+q.points,a.score===null?'yellow':'green')+'</div><div class=answer>'+E(a.value||'Blank')+'</div><div class=row>'+g.map((x,n)=>'<label class=pill>'+(!j.released?'<input type=checkbox checked name=g'+i+' value='+n+'> ':'')+E(person(x.id).name)+' · '+E(x.id)+'</label>').join('')+'</div><p></p>'+(j.released?E(a.comment):'<div class=row><input type=number aria-label="Points" min=0 max='+q.points+' step=any id=score'+i+' value="'+E(a.score)+'" placeholder="Pts"> / '+q.points+'<input class=grow id=comment'+i+' placeholder="Feedback" value="'+E(a.comment)+'">'+B(g.length>1?'Apply to selected':'Save grade','mark('+i+')','primary')+'</div>')+'</section>'}).join('')+(!groups.length?'<p>No answers submitted yet.</p>':'')
 }
 async function mark(i){
@@ -108,4 +171,4 @@ async function begin(id){
 setInterval(()=>{if(tab==='Attempt'&&$('timer')){let s=Math.ceil((attempt.until-now())/1000);$('timer').textContent='Time left · '+Math.max(0,s)+' seconds';if(s<=0){tab='Expired';mine()}}},500)
 document.addEventListener('visibilitychange',()=>document.body.classList.toggle('off',document.hidden))
 for(let k of ['contextmenu','copy','dragstart'])document.addEventListener(k,e=>{if(tab==='Attempt'&&e.target.tagName!=='TEXTAREA')e.preventDefault()})
-if(!demo&&!window.API_BASE)root.innerHTML='<div class=login>'+brand+'<section><h1>Quantum Mechanics</h1><p>Class sign-in is still being set up.</p><a class="primary startclass" href="demo.html">Explore the demo</a><p class=muted>Fictional students only. Changes reset on reload.</p></section></div>';else if(demo)go('Overview');else if(admin&&host)go('Overview').catch(()=>login(true));else if(!admin&&session)mine().catch(()=>login());else login(admin)
+if(!demo&&!window.API_BASE)root.innerHTML='<div class=login>'+brand+'<section><h1>Quantum Mechanics</h1><p>Class sign-in is still being set up.</p><a class="primary startclass" href="demo.html">Explore the demo</a><p class=muted>Fictional students only. Changes reset on reload.</p></section></div>';else if(demo)go('Overview');else if(admin&&host)enterStaff().catch(()=>login(true));else if(!admin&&session)mine().catch(()=>login());else login(admin)

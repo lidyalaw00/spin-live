@@ -1,0 +1,108 @@
+const $=x=>document.getElementById(x),app=$('app'),modal=$('modal'),E=x=>String(x??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'), L='ABCDEFGH'
+const query=new URLSearchParams(location.search),hash=new URLSearchParams(location.hash.slice(1))
+let host=query.has('instructor')&&!query.has('join')?(sessionStorage.spinInstructor||''):'',screen=hash.get('screen')||'',code=query.get('join')||query.get('room')||'',id='',r,cache='',questions=[],config,chosen=[],gi=0,offset=0,polling=false,busy=false
+const btn=(label,fn,c='')=>'<button class="'+c+'" onclick="'+fn+'">'+label+'</button>',field=(label,key,val='',type='text')=>'<label class=field>'+label+'<input id="'+key+'" type="'+type+'" value="'+E(val)+'"></label>',toggle=(k,t,v=true)=>'<label class="spread line">'+t+'<input type=checkbox class=switch id="'+k+'" '+(v?'checked':'')+'></label>'
+const types={single:'Single choice',multi:'Select all',short:'Short answer'}
+function error(e){$('error').textContent=e.message||e}
+window.onunhandledrejection=e=>error(e.reason)
+async function api(op,data={}){
+ if(!API_BASE)throw Error('Set the Worker address in config.js before using live rooms.');let resp=await fetch(API_BASE+'/api',{method:'POST',body:JSON.stringify({op,code,id,host,screen,session:sessionStorage.spinSession,...data})})
+ if(!resp.headers.get('content-type')?.includes('json')&&resp.ok)throw Error('Connect the classroom server in config.js.')
+ let v;try{v=await resp.json()}catch{throw Error('Classroom server unavailable. Start server.mjs or check config.js.')}
+ if(v.error)throw Error(v.error)
+ return v
+}
+function qr(link){const q=qrcode(0,'M');q.addData(link);q.make();return '<div id=qr>'+q.createSvgTag(6,24)+'</div>'}
+function landing(){
+ app.innerHTML='<section class=quiz id=join><h1>Join a quiz</h1><p>Enter the room code on the classroom screen.</p><form id=enter><input required aria-label="Room code" placeholder="6-digit code" inputmode=numeric pattern="[0-9]{6}"><button class=primary>Join room</button></form><footer><a href="?instructor">Instructor sign in</a></footer><a href="practice.html">Try the offline practice quiz</a></section>'
+ $('enter').onsubmit=e=>{e.preventDefault();location.search='?join='+e.target.elements[0].value}
+}
+async function join(){
+ try{let a=await api('join');id=a.id;refresh()}catch(e){error(e);app.innerHTML='<a href="./?join='+encodeURIComponent(code)+'">Return to sign in</a>';if(e.message.includes('Sign in again'))sessionStorage.removeItem('spinSession')}
+}
+async function setup(){
+ config=await api('setup');questions=JSON.parse(localStorage.spinLiveQuestions||'null')||config.questions
+ app.innerHTML='<div class=spread><div><small>Instructor dashboard</small><h1>Quantum mechanics</h1></div>'+btn('Create live room','createRoom()','primary')+'</div><div class=columns><div><section><div class=spread><h2>Question bank</h2>'+btn('+ Add question','edit(-1)','link')+'</div><div class=spread><small id=summary></small>'+btn('First 3 only','questions.forEach((q,i)=>q.off=i>2);list()','link')+btn('Select all / none','selectAll()','link')+'</div><div id=list></div></section></div><div class=right><section><h2>Classroom settings</h2><label class="spread line">Display<select id=mode><option value=phone>Phone</option><option value=projector>Projector</option></select></label><p class=muted>Projector mode sends only answer controls to phones during the quiz.</p><label class="spread line">Time per question<select id=seconds>'+[0,30,60,90,120,180,300].map(t=>'<option value='+t+'>'+(t?t+' seconds':'Instructor paced')+'</option>').join('')+'</select></label>'+toggle('random','Shuffle questions',false)+toggle('shuffle','Shuffle choices for the room',false)+toggle('guard','Restrict copying and hide inactive quiz')+toggle('log','Record page interruptions')+'<label class=field>Student address<select style="width:100%" id=url>'+config.urls.map(x=>'<option>'+E(x)+'</option>').join('')+'</select></label><small>Students can use Wi-Fi or mobile data.</small></section><section><h2>Rooms & gradebooks</h2>'+(config.rooms.map(x=>'<div class="spread line">#'+x.code+' · '+x.phase+btn('Open',"room("+x.code+")")+'</div>').join('')||'No rooms yet.')+'</section><a href=practice.html target=_blank>Open local practice mode</a></div></div>'
+ list()
+}
+function selectAll(){let clear=questions.every(q=>!q.off);questions.forEach(q=>q.off=clear);list()}
+function list(){
+ localStorage.spinLiveQuestions=JSON.stringify(questions)
+ let a=questions.filter(q=>!q.off);$('summary').textContent=a.length+' selected · '+a.reduce((s,q)=>s+q.points,0)+' pts'
+ $('list').innerHTML=questions.map((q,i)=>'<div class="row line"><input type=checkbox aria-label="Include question '+(i+1)+'" '+(q.off?'':'checked')+' onchange="questions['+i+'].off=!this.checked;list()"><div class=question><b>'+types[q.type]+' · '+q.points+' pts</b><div>'+E(q.title)+'</div></div>'+btn('Edit','edit('+i+')','link')+'</div>').join('')
+}
+function edit(i){
+ let q=questions[i]||{title:'',points:2,type:'short',options:[],key:[],why:''}
+ modal.innerHTML='<form id=edit><h2>Question editor</h2><select id=type>'+Object.entries(types).map(([k,v])=>'<option value='+k+' '+(q.type==k?'selected':'')+'>'+v+'</option>').join('')+'</select><label class=field>Prompt<textarea id=title required>'+E(q.title)+'</textarea></label>'+field('Points','points',q.points,'number')+'<div id=choices><label class=field>Choices in A–H order, one per line<textarea id=options>'+E(q.options.join('\n'))+'</textarea></label>'+field('Correct letters, e.g. BCD','letters',q.type==='short'?'':q.key.map(j=>L[j]).join(''))+'</div><div id=written><label class=field>Accepted answers, one per line. Leave blank for manual grading.<textarea id=keys>'+E(q.type==='short'?q.key.join('\n'):'')+'</textarea></label>'+toggle('tensor','Accept ab × cd and equivalent factor order',q.tensor||false)+'</div><label class=field>Private grading guide<textarea id=why>'+E(q.why)+'</textarea></label><div class=spread><button type=button onclick="modal.close()">Cancel</button><button class=primary>Save question</button></div></form>'
+ function change(){$('choices').hidden=$('type').value==='short';$('written').hidden=!$('choices').hidden}
+ $('type').onchange=change;change();modal.showModal()
+ $('edit').onsubmit=e=>{e.preventDefault();const lines=k=>$(k).value.split('\n').map(x=>x.trim()).filter(Boolean),type=$('type').value,short=type==='short',options=short?[]:lines('options'),key=short?lines('keys'):[...new Set($('letters').value.toUpperCase().replace(/[ ,]/g,''))].map(x=>L.indexOf(x)).sort(),points=+$('points').value
+ if(!Number.isInteger(points)||points<1||points>100||!$('title').value.trim()||!short&&(options.length<2||options.length>8||!key.length||key.some(x=>x<0||x>=options.length)||type==='single'&&key.length!==1))return alert('Check prompt, points (1–100), choices and correct letters.')
+ questions[i<0?questions.length:i]={title:$('title').value,type,options,key,points,tensor:short&&$('tensor').checked,why:$('why').value};list();modal.close()}
+}
+async function createRoom(){if(busy)return;busy=true;try{let a=await api('create',{qs:questions.filter(q=>!q.off),mode:$('mode').value,url:$('url').value,seconds:+$('seconds').value,shuffle:$('shuffle').checked,random:$('random').checked,log:$('log').checked,guard:$('guard').checked});room(a.code)}finally{busy=false}}
+function room(c){location.href=location.pathname+'?instructor&room='+c+location.hash}
+function home(){location.href=location.pathname+'?instructor'}
+function lobby(){return '<section id=join><h2>Scan to join</h2>'+qr(r.link)+'<div class=big>'+r.code+'</div><a target=_blank href="'+E(r.link)+'">'+E(r.link)+'</a></section>'}
+function question(q){return '<h2 class=prompt>'+E(q.title)+'</h2>'+q.options.map((v,i)=>'<div class=choice><span class=letter>'+L[i]+'</span>'+E(v)+'</div>').join('')}
+function meta(){return '<div class=spread><b>Question '+(r.i+1)+' / '+r.n+'</b><b id=clock></b></div>'}
+function tick(){if(!$('clock'))return;let t=Math.max(0,Math.ceil((r.until-Date.now()-offset)/1000));$('clock').textContent=r.phase!=='open'?'Closed':!r.until?'Open':Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
+function display(){
+ app.innerHTML=r.phase==='lobby'?lobby():r.question?'<section class=stage>'+meta()+'<p>'+types[r.question.type]+' · '+r.question.points+' pts</p>'+question(r.question)+'</section>':'<section id=join><h1>Quiz complete</h1>Thank you for participating.</section>'
+}
+function students(){return Object.entries(r.students)}
+function pending(){return students().reduce((s,[,x])=>s+Object.values(x.answers).filter(a=>a.score===null).length,0)}
+function points(x){return Object.values(x.answers).reduce((n,a)=>n+(a.score||0),0)}
+function stats(i){let q=r.qs[i],a=students().map(([,x])=>x.answers[i]).filter(Boolean)
+ if(!q.options.length)return '<p id=writtenStats>'+a.length+' written responses · '+a.filter(x=>x.score===null).length+' pending</p>'
+ let groups={};for(let x of a){let k=x.choices.map(j=>L[j]).join('');groups[k]=(groups[k]||0)+1}
+ return q.options.map((v,j)=>{let n=a.filter(x=>x.choices.includes(j)).length,p=a.length?Math.round(100*n/a.length):0;return '<div class=spread><b>'+L[j]+(q.key.includes(j)?' ✓':'')+'</b><span class=question>'+E(v)+'</span><b>'+n+' ('+p+'%)</b></div><div class=bars><div style="width:'+p+'%"></div></div>'}).join('')+'<small>Share of submitted responses · Combinations: '+Object.entries(groups).map(([k,n])=>k+' × '+n).join(', ')+'</small>'}
+function hostView(){
+ let end=['ended','released'].includes(r.phase),a=students(),open=r.phase==='open',l=r.phase==='lobby',q=r.qs[r.i]
+ app.innerHTML='<div class=spread>'+btn('Dashboard','home()')+'<span class=pill>Room '+code+' · '+r.mode+'</span>'+(end?btn('Export CSV','csv()'):'<a target=_blank rel=noopener href="?room='+code+'#screen='+r.screen+'">Open projector</a>')+'</div>'+(end?grading():'<div class=columns><div>'+(l?lobby():'<section>'+meta()+question(q)+'</section>')+'</div><div><section><h2>'+a.length+' joined</h2>'+(!l?'<p>'+a.filter(([,x])=>x.answers[r.i]).length+' submitted</p>':'')+btn(l?'Start quiz':open?'Close responses':r.i===r.n-1?'End & grade':'Next question',"control('"+(open?'close':!l&&r.i===r.n-1?'end':'next')+"')",'primary')+'<div>'+a.map(([,x])=>'<div class="spread line">'+E(x.name)+'<small>'+(x.answers[r.i]?'Submitted':l?'Joined':'—')+'</small></div>').join('')+'</div></section>'+(!l&&!open?'<section><h2>Response breakdown</h2>'+stats(r.i)+'</section>':'')+'</div></div>')
+}
+async function control(action){if(busy)return;if(action==='release'&&!confirm('Release scores, prompts and comments to the participants? Grades will be locked.'))return;busy=true;try{await api('control',{action,phase:r.phase,i:r.i});cache='';await refresh()}finally{busy=false}}
+function grading(){
+ let q=r.qs[gi],released=r.phase==='released'
+ return '<section><div class=spread><h1>Gradebook</h1>'+(released?'<b>Grades released</b>':pending()?'<span class=pill>'+pending()+' pending</span>':btn('Release grades',"control('release')",'primary'))+'</div><p>'+students().length+' participants · '+r.total+' points · Missing submissions count as zero.</p><select style="width:100%" onchange="gi=+this.value;hostView()">'+r.qs.map((v,i)=>'<option value='+i+' '+(i===gi?'selected':'')+'>Q'+(i+1)+' · '+E(v.title)+'</option>').join('')+'</select><h2 class=prompt>'+E(q.title)+'</h2><p>'+E(q.why)+'</p>'+stats(gi)+(released?'':batchPanel())+'</section>'+students().sort(([,a],[,b])=>Number(b.answers[gi]?.score===null)-Number(a.answers[gi]?.score===null)).map(([k,x])=>{let a=x.answers[gi];return '<section><div class=spread><h2>'+E(x.name)+'</h2><small>Current total '+points(x)+' / '+r.total+' · '+x.events.length+' page interruptions</small></div>'+(x.events.length?'<details><summary>Interruption log</summary>'+x.events.map(e=>'Q'+(e.i+1)+' · '+new Date(e.time).toLocaleTimeString()).join('<br>')+'</details>':'')+(!a?'No response': '<div class=response>'+E(a.value)+'</div><b>'+(a.score===null?'Pending review':a.reviewed?'Reviewed':a.match?'Accepted match':'Auto-graded')+'</b>'+(released?' · '+a.score+' / '+q.points+' '+E(a.comment):'<div class=row><input style="width:90px" aria-label="Score" id=s'+k+' type=number min=0 max='+q.points+' step=any value="'+E(a.score)+'"> / '+q.points+'<input style="flex:1" id=c'+k+' placeholder="Feedback" maxlength=1000 value="'+E(a.comment)+'">'+btn('Save grade',"grade('"+k+"')",'primary')+'</div>'))+'</section>'}).join('')
+}
+async function grade(k){let v=$('s'+k).value;if(!v)return error('Enter a score');let a={id:k,i:gi,score:+v,comment:$('c'+k).value};await api('grade',a);$('error').textContent='';Object.assign(r.students[k].answers[gi],{score:a.score,comment:a.comment,reviewed:true});let box=$('s'+k).closest('section');box.querySelector('b').textContent='Saved';box.querySelector('small').textContent='Current total '+points(r.students[k])+' / '+r.total+' · '+r.students[k].events.length+' page interruptions';if($('writtenStats'))$('writtenStats').outerHTML=stats(gi);let badge=app.querySelector('section .pill');if(badge){if(!pending())badge.outerHTML=btn('Release grades',"control('release')",'primary');else badge.textContent=pending()+' pending'}}
+function csv(){let rows=[['Alias','Question','Response','Score','Max','Feedback','Total','Pending','Interruptions']];for(let [,x] of students())r.qs.forEach((q,i)=>{let a=x.answers[i];rows.push([x.name,q.title,a?.value||'',a?a.score??'Pending':0,q.points,a?.comment||'',points(x),Object.values(x.answers).filter(y=>y.score===null).length,x.events.length])});let el=document.createElement('a');el.download='Spin-'+code+'.csv';el.href=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));el.click();setTimeout(()=>URL.revokeObjectURL(el.href),1000)}
+function student(){
+ let q=r.question;chosen=[];app.className=r.guard?'guard':''
+ $('role').textContent=r.name+' · #'+code
+ app.innerHTML='<section class=quiz>'+(r.grades?'<h1>'+r.grades.reduce((n,a)=>n+(a.score||0),0)+' / '+r.total+'</h1>'+r.grades.map(a=>'<div class=line><b>'+E(a.title)+'</b><p>'+E(a.value||'No response')+'</p><strong>'+Number(a.score||0)+' / '+a.points+'</strong> '+E(a.comment)+'</div>').join(''):!q?'<h2>'+(r.phase==='lobby'?'You’re in!':'Quiz submitted')+'</h2>'+(r.phase==='lobby'?'Waiting for your instructor to start.':'Your grades will appear here when released.') :meta()+(r.submitted||r.phase==='closed'?'<h2>'+(r.submitted?'Answer saved':'Responses closed')+'</h2>Wait for the instructor to continue.':'<p>'+types[q.type]+' · '+q.points+' pts</p><h2 class=prompt>'+E(q.title||'Look at the classroom screen')+'</h2>'+(q.type==='short'?'<textarea aria-label="Your answer" id=written placeholder="Type your answer" maxlength=1500></textarea>':'<div class="'+(q.options?'':'row')+'">'+Array.from({length:q.count},(_,i)=>'<button id=o'+i+' onclick="choose('+i+')" aria-pressed=false class="'+(q.options?'choice':'key')+'"><span class=letter>'+L[i]+'</span>'+E(q.options?.[i])+'</button>').join('')+'</div>')+'<p class=muted>Once submitted, your answer is final.</p>'+btn('Submit answer','send()','primary')))+'</section>'
+}
+function choose(i){let q=r.question;chosen=q.type==='single'?[i]:chosen.includes(i)?chosen.filter(j=>i!==j):[...chosen,i];for(let k=0;k<q.count;k++){let b=$('o'+k);b.classList.toggle('on',chosen.includes(k));b.setAttribute('aria-pressed',chosen.includes(k))}}
+async function send(){if(busy)return;let value=$('written')?$('written').value.trim():chosen;if(!value.length)return error('Enter or choose an answer.');busy=true;try{await api('answer',{value,i:r.i});await refresh()}finally{busy=false}}
+async function refresh(){
+ if(polling)return;polling=true
+ try{let state=await api('state');offset=state.now-Date.now();delete state.now;let key=JSON.stringify(state);if(key!==cache){cache=key;r=state;$('error').textContent='';if(host)hostView();else if(screen)display();else student();tick()}else if($('error').textContent.startsWith('Reconnecting'))error('')}
+ catch(e){error('Reconnecting · '+e.message)}finally{polling=false}
+}
+function login(){
+app.innerHTML='<section class=quiz><h1>Instructor sign in</h1><form id=login><label class=field>Instructor key<input type=password id=secret required autocomplete=current-password></label><button class=primary>Sign in</button></form></section>'
+$('login').onsubmit=async e=>{e.preventDefault();host=$('secret').value;try{await api('setup');sessionStorage.spinInstructor=host;location.replace(location.pathname+'?instructor')}catch(e){host='';error(e)}}
+}
+if(host)$('role').innerHTML='<a href="./?instructor">Course dashboard</a> '+'Instructor <a href="./" onclick="sessionStorage.removeItem(\'spinInstructor\')">Sign out</a>' 
+if(query.has('instructor')&&!host)login();else if(!code){if(host)setup().catch(e=>{sessionStorage.removeItem('spinInstructor');host='';login();error(e)});else landing()}else{
+ if(!host&&!screen&&!id)join();else refresh()
+ setInterval(()=>{if(r?.phase!=='released'&&(host||screen||id)&&!(host&&['ended','released'].includes(r?.phase)))refresh()},4000)
+ setInterval(tick,300)
+}
+for(let k of ['copy','contextmenu','dragstart'])app.addEventListener(k,e=>{if(r?.guard&&!host&&!screen&&e.target.tagName!=='TEXTAREA')e.preventDefault()})
+document.addEventListener('visibilitychange',()=>{if(host||screen||!id)return;document.body.classList.toggle('hidden',!!(document.hidden&&r?.guard));if(document.hidden&&r?.log&&r.phase==='open')api('away').catch(()=>{});if(!document.hidden)refresh()})
+
+let matches=[]
+function batchPanel(){
+ if(r.qs[gi].type!=='short')return ''
+ const map=new Map()
+ for(let [,x] of students()){let a=x.answers[gi];if(a?.score===null)map.set(a.value,(map.get(a.value)||0)+1)}
+ matches=[...map].filter(([,n])=>n>1)
+ return matches.map(([v,n],i)=>'<div class=notice><b>'+n+' identical pending answers</b><p class=response>'+E(v)+'</p><div class=row><input type=number placeholder=Points id=pts'+i+' style="width:100px"><input placeholder=Feedback id=note'+i+'>'+btn('Grade group','batch('+i+')','primary')+'</div></div>').join('')
+}
+async function batch(i){
+ let [value,count]=matches[i],score=$('pts'+i).value
+ if(!score||!confirm('Apply '+score+' points to '+count+' submissions?'))return
+ await api('batch',{i:gi,value,count,score:+score,comment:$('note'+i).value});cache='';await refresh()
+}

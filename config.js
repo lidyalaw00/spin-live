@@ -1,1 +1,1 @@
-window.API_BASE = ''
+window.API_BASE = 'https://spin-live-qm.spincloud.workers.dev'

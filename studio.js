@@ -7,7 +7,7 @@ async function call(op,body={}){
  if(demo)return window.demoCall({op,...body},admin,session)
  if(!API_BASE)throw Error('Configure the Worker URL in config.js.')
  let res=await fetch(API_BASE+'/api',{method:'POST',body:JSON.stringify({op,host:admin?host:undefined,session:admin?undefined:session,...body})})
- let v=await res.json();if(v.error)throw Error(v.error);return v
+ if(!res.headers.get('content-type')?.includes('application/json'))throw Error('Classroom unavailable. Please try again shortly.');let v=await res.json();if(v.error)throw Error(v.error);return v
 }
 function signout(){for(let k of Object.keys(sessionStorage))if(k.startsWith('draft-'))sessionStorage.removeItem(k);sessionStorage.removeItem('spinInstructor');sessionStorage.removeItem('spinSession');if(demo){admin=true;session='';go('Overview')}else location.href='./'}
 function login(teacher=false,code=false){
@@ -15,6 +15,10 @@ function login(teacher=false,code=false){
  root.innerHTML='<div class=login>'+brand+'<section><h1>'+(teacher?'Instructor sign in':code?'Check your email':'Student sign in')+'</h1><p class=muted>'+(teacher?'Enter your private instructor key.':code?'If '+E(loginMail)+' is on the roster, a code will arrive shortly. Valid for 10 minutes.':'Use the university email listed in Moodle.')+'</p>'+(demo?'<div class=box>Sandbox only · No email is sent.'+(code?' Your test code is <b>482316</b>.':' Choose a sample student below.')+'</div>':'')+'<form id=auth>'+(teacher?F('Instructor key','key','','password'):code?F('Six-digit code','pin'):demo?'<select class=grade id=email>'+data.roster.map(x=>option(x.email,x.name+' · '+x.email,data.jobs[0]?.ids[0]===x.id)).join('')+'</select>':F('University email','email',loginMail,'email'))+'<p></p><button class=primary>'+(teacher?'Sign in':code?'Verify code':'Send sign-in code')+'</button></form><br>'+(demo?B('Back to instructor','signout()'):code?B('Change email or resend','login()'):'<a href="'+(teacher?'./':'?instructor')+'">'+(teacher?'Student sign in':'Instructor sign in')+'</a>')+'</section></div>'
  if(code)Object.assign($('pin'),{inputMode:'numeric',autoComplete:'one-time-code',maxLength:6,pattern:'[0-9]{6}'})
  if(!demo&&!teacher&&!code)$('email').autocomplete='email'
+ if(!demo&&teacher){
+ const hint=document.createElement('p');hint.className='muted';hint.textContent='Checking classroom connection…';$('auth').after(hint)
+ fetch(API_BASE+'/health',{cache:'no-store',signal:AbortSignal.timeout(12000)}).then(r=>r.json()).then(s=>{hint.textContent=s.ready?'Classroom connected · Email configured':'Classroom connected · Email setup pending'}).catch(()=>hint.textContent='Cannot reach the classroom. Check your connection and reload.')
+ }
  $('auth').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{
  if(teacher){host=$('key').value;await go('Overview');sessionStorage.spinInstructor=host}
  else if(!code){loginMail=$('email').value.trim().toLowerCase();await call('otp',{email:loginMail});login(false,true)}

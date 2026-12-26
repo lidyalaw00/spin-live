@@ -207,7 +207,7 @@ function initialTab(){
 function render(){
  let names=['Overview','Roster','Make-ups','Grading','Gradebook']
  if(!demo)names.push('Team')
- root.innerHTML='<aside>'+brand+'<small>QUANTUM MECHANICS</small>'+names.map((t,i)=>B('<i>'+['▦','♙','◷','✓','▤','⚙'][i]+'</i>'+t,"go('"+t+"')",t===tab?'active':'')).join('')+'<a href="'+(demo?'demo-live.html':'live.html')+'?instructor"><i>◉</i>Live &amp; question bank</a>'+'<div class=bottom></div>'+(demo?B('Reset sample data','resetDemo()'):B('Sign out','signout()'))+'</aside><div class=shell><header><b>Quantum Mechanics</b><div class=row>'+(demo?tag('Sandbox · fictional data','yellow')+B('Try student login','login()'):tag(data.role==='ta'?'Teaching assistant':'Instructor')+B('Refresh',"go(tab)"))+'</div></header><main id=page></main></div>'
+ root.innerHTML='<aside>'+brand+'<small>QUANTUM MECHANICS</small>'+names.map((t,i)=>B('<i>'+['▦','♙','◷','✓','▤','⚙'][i]+'</i>'+t,"go('"+t+"')",t===tab?'active':'')).join('')+'<a href="'+(demo?'demo-live.html':'live.html')+'?instructor"><i>◉</i>Live &amp; question bank</a>'+'<div class=bottom></div>'+(demo?B('Reset sample data','resetDemo()'):B('Sign out','signout()'))+'</aside><div class=shell><header><b>Quantum Mechanics</b><div class=row>'+(demo?tag('Sandbox · fictional data','yellow')+(data.roster.length?B('Try student login','login()'):''):tag(data.role==='ta'?'Teaching assistant':'Instructor')+B('Refresh',"go(tab)"))+'</div></header><main id=page></main></div>'
  const active=document.querySelector('aside button.active')
  if(active){active.setAttribute('aria-current','page');if(active.scrollIntoView)active.scrollIntoView({block:'nearest',inline:'nearest'})}
  $('page').innerHTML=({Overview:overview,Roster:roster,'Make-ups':makeups,Grading:grading,Gradebook:book,Team:teamView})[tab]()
@@ -230,17 +230,68 @@ function parse(text){
  return out.map(a=>({id:a[id],email:a[mail]?.toLowerCase(),name:a[name]||[a[first],a[last]].filter(Boolean).join(' ')}))
 }
 const sample='ID number,First name,Last name,Email address\nQM019,Mei,Lin,mei@campus.example\nQM020,Andre,Chen,andre@campus.example'
+function studentDialog(i,deleting=false){
+ const old=data.roster[i],rosterRev=data.rosterRev
+ const dialog=document.createElement('dialog')
+ dialog.className='codeDialog studentDialog'
+ dialog.setAttribute('aria-labelledby','studentTitle')
+ dialog.innerHTML='<form><h2 id=studentTitle>'+(deleting?'Delete student?':'Edit student')+'</h2>'+
+ (deleting?'<p><strong>'+E(old.name)+'</strong><br>'+E(old.email)+'</p><p>This permanently removes this student from Spin, including all live quiz responses, activity logs, make-up attempts and grades. It also ends their access. Moodle stays unchanged.</p>'+F('Type '+E(old.id)+' to confirm','confirmStudent'):
+ F('Student ID','studentId',old.id)+F('Full name','studentName',old.name)+F('University email','studentMail',old.email,'email')+
+ '<p class=muted>Answers and grades stay with this student.'+(demo?'':' Changing the ID or email signs them out on all devices and cancels their activation code.')+'</p>')+
+ '<p role=alert id=studentError></p><div class=row><button type=button>Cancel</button><button type=submit class="'+(deleting?'removeStudent':'primary')+'">'+(deleting?'Delete student':'Save changes')+'</button></div></form>'
+ document.body.append(dialog)
+ const form=dialog.querySelector('form'),submit=form.querySelector('[type=submit]'),cancel=form.querySelector('[type=button]')
+ let pending=false
+ dialog.onclose=()=>dialog.remove()
+ dialog.oncancel=e=>{if(pending)e.preventDefault()}
+ cancel.onclick=()=>dialog.close()
+ if(deleting){
+  submit.disabled=true
+  $('confirmStudent').setAttribute('autocapitalize','off')
+  $('confirmStudent').oninput=()=>submit.disabled=pending||$('confirmStudent').value!==old.id
+ }
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(pending||submit.disabled)return
+  const payload={studentId:old.id,rosterRev}
+  if(deleting)payload.confirm=$('confirmStudent').value
+  else payload.student={id:$('studentId').value,name:$('studentName').value,email:$('studentMail').value}
+  const search=$('rosterSearch').value,scroll=window.scrollY
+  pending=submit.disabled=cancel.disabled=true
+  $('studentError').textContent=''
+  let result
+  try{
+   result=await call(deleting?'deleteStudent':'editStudent',payload)
+  }catch(err){
+   $('studentError').textContent=err.message
+   pending=submit.disabled=cancel.disabled=false
+   return
+  }
+  dialog.close()
+  await go('Roster')
+  if($('rosterSearch')){
+   $('rosterSearch').value=search
+   searchRoster(search)
+   if(!deleting&&!$('noMatches').hidden){$('rosterSearch').value='';searchRoster('')}
+   window.scrollTo(0,scroll)
+  }
+  say(deleting?old.id+' deleted.':result.signOut&&!demo?'Student updated. Issue a new code if needed.':'Student updated.')
+ }
+ dialog.showModal()
+}
 function roster(){
  const controls='<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section>'+termBox()
- const headers=['ID','Name','University email',...(!demo?['Activation','','Devices']:[])]
- const entries=data.roster.map((x,i)=>[E(x.id),E(x.name),E(x.email),...(!demo?[codeTag(x.id),B('Manage code','showStudentCode('+i+')'),B('Sign out all','revokeStudent('+i+')')]:[])])
+ const editable=Number.isInteger(data.rosterRev)
+ const headers=['ID','Name',...(editable?['Actions']:[]),'University email',...(!demo?['Activation','','Devices']:[])]
+ const entries=data.roster.map((x,i)=>[E(x.id),E(x.name),...(editable?['<div class=studentActions>'+B('Edit','studentDialog('+i+')')+B('Delete','studentDialog('+i+',true)','deleteLink')+'</div>']:[]),E(x.email),...(!demo?[codeTag(x.id),B('Manage code','showStudentCode('+i+')'),B('Sign out all','revokeStudent('+i+')')]:[])])
  return title('Course roster',data.roster.length+' students',data.roster.length?B('Import students',"$('csv').focus()"):'')+(!demo?codePanel():'')+
- '<section><div class=between><h2>Enrolled students</h2><input type=search aria-label="Search students" placeholder="Search name or ID" oninput="searchRoster(this.value)"></div>'+
+ '<section id=enrolled><div class=between><h2>Enrolled students</h2><input id=rosterSearch type=search aria-label="Search students" placeholder="Search name or ID" oninput="searchRoster(this.value)"></div>'+
  (entries.length?table(headers,entries):'<p class=muted>No students enrolled yet.</p>')+
  '<p id=noMatches class=muted hidden>No matching students.</p></section>'+controls
 }
 function searchRoster(v){
- const list=[...document.querySelectorAll('#page tbody tr')]
+ const list=[...document.querySelectorAll('#enrolled tbody tr')]
  list.forEach(row=>row.hidden=![row.cells[0],row.cells[1]].some(cell=>cell.textContent.toLowerCase().includes(v.trim().toLowerCase())))
  $('noMatches').hidden=!list.length||list.some(row=>!row.hidden)
 }

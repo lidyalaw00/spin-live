@@ -34,4 +34,13 @@ body>main{margin-top:0;margin-bottom:0}
 .siteCredit{margin:auto 0 0;padding:18px 12px 22px;text-align:center;font-size:13px;color:#646e84;font-weight:400}
 @media(min-width:851px){body:has(aside)>.siteCredit{margin-left:226px}}
 body:has(.stage)>.siteCredit{color:#ced1e6}
-</style><body><div id=root></div><footer class="siteCredit">© 2026 Spin</footer><div id=msg role=status></div><script src="demo.js?v=6.5"></script><script src="moodle.js?v=6.3"></script><script src="studio.js?v=6.5"></script></body></html>
+
+.studentActions{display:flex;gap:6px}.studentActions button{padding:7px 10px}.studentActions .deleteLink,#studentError{color:#ac253c}.studentDialog .removeStudent{background:#ae2438;color:white;border-color:#ae2438}.studentDialog .row{justify-content:flex-end}.studentDialog input{font-family:inherit}.studentDialog h2{margin-top:0}
+@media(max-width:760px){
+#enrolled :is(table,tbody){display:block}#enrolled thead{display:none}
+#enrolled tbody tr:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:15px 0;border-bottom:1px solid #edf0f6}
+#enrolled td{padding:0;border:0;white-space:normal;overflow-wrap:anywhere;max-width:100%}
+#enrolled td:nth-child(4){flex-basis:100%;color:#5a637c}#enrolled td:has(.studentActions){margin-left:auto}
+#enrolled button{font-size:13px;padding:8px 10px}
+}
+</style><body><div id=root></div><footer class="siteCredit">© 2026 Spin</footer><div id=msg role=status></div><script src="demo.js?v=6.6"></script><script src="moodle.js?v=6.3"></script><script src="studio.js?v=6.6"></script></body></html>

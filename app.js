@@ -20,11 +20,70 @@ function landing(){
 async function join(){
  try{let a=await api('join');id=a.id;refresh()}catch(e){error(e);app.innerHTML='<a href="./?join='+encodeURIComponent(code)+'">Return to sign in</a>';if(e.message.includes('Sign in again'))sessionStorage.removeItem('spinSession')}
 }
+let bankVersion=0,legacy=[],templates=[],syncing=false
+const refOf=q=>({qid:q.qid,rev:q.rev})
+function legacyRows(){
+ try{let rows=JSON.parse(localStorage.getItem('spinLiveQuestions')||'[]');return Array.isArray(rows)?rows.filter(q=>q&&typeof q.title==='string'):[]}catch{return []}
+}
+function fingerprint(q){
+ return JSON.stringify([q.type,q.title.trim(),q.section?.trim()||'Other questions',q.points,q.options,q.key,q.why,!!q.tensor])
+}
+function candidates(){
+ const seen=new Set([...templates,...questions].map(fingerprint))
+ return legacy.filter(q=>{const k=fingerprint(q);if(seen.has(k))return false;seen.add(k);return true})
+}
+function showLegacy(){
+ const count=candidates().length
+ $('legacy').innerHTML=count?'<div class=notice>'+count+' different question'+(count===1?'':'s')+' on this device. '+btn('Review import','reviewImport()','link')+'</div>':''
+}
+function reviewImport(){
+ const rows=candidates()
+ modal.innerHTML='<form id=importForm><h2>Import from this browser</h2><p>Selected questions will be added as new shared copies. Existing questions will stay unchanged.</p>'+rows.map((q,i)=>'<label class="row line"><input type=checkbox name=legacy value='+i+'><span class=question><small>'+E(q.section)+' · '+E(q.points)+' pts</small><br>'+E(q.title)+'</span></label>').join('')+'<p role=alert id=issue></p><div class=spread><button type=button onclick="modal.close()">Cancel</button><button class=primary>Import selected</button></div></form>'
+ modal.showModal()
+ $('importForm').onsubmit=async e=>{
+ e.preventDefault();if(busy)return
+ const items=[...modal.querySelectorAll('input:checked')].map(x=>rows[+x.value])
+ if(!items.length){$('issue').textContent='Choose at least one question.';return}
+ busy=true
+ try{const v=await api('bankImport',{items});applyBank(v);modal.close();$('sync').textContent=v.saved.length+' added to the shared bank'}
+ catch(e){$('issue').textContent=e.message}finally{busy=false}
+ }
+}
+function applyBank(v,expand){
+ if(v.version<bankVersion)return
+ if(v.questions){
+ const old=new Map(questions.map(q=>[q.qid,q]))
+ const changed=v.questions.filter(q=>old.has(q.qid)&&q.rev!==old.get(q.qid).rev&&!old.get(q.qid).off&&!v.saved?.includes(q.qid))
+ questions=v.questions.map(q=>({...q,off:old.has(q.qid)?!!old.get(q.qid).off:!v.saved?.includes(q.qid)}))
+ bankVersion=v.version;list(expand);showLegacy()
+ if(changed.length)$('review').textContent='Updated by another staff member. Review before starting: '+changed.map(q=>q.title).join(' · ')
+ }
+ $('sync').textContent='Shared · Up to date'
+}
+async function refreshBank(manual=false){
+ if(!bankVersion||syncing||busy||(!manual&&(document.hidden||modal.open)))return
+ syncing=true
+ try{let v=await api('bankRead',{version:bankVersion})
+ if(!modal.open&&!busy)applyBank(v)
+ }catch(e){$('sync').textContent='Sync paused · '+e.message}
+ finally{syncing=false}
+}
+async function openLatest(qid){
+ if(!confirm('Discard your unsaved changes and load the shared version?'))return
+ try{applyBank(await api('bankRead'));modal.close();edit(questions.findIndex(x=>x.qid===qid))}
+ catch(e){$('issue').textContent=e.message}
+}
 async function setup(){
- config=await api('setup');questions=JSON.parse(localStorage.spinLiveQuestions||'null')||config.questions
- for(let q of questions)if(!q.section)q.section=config.questions.find(x=>x.title===q.title)?.section||'Other questions'
- app.innerHTML='<div class=spread><div><small>Staff dashboard</small><h1>Quantum mechanics</h1></div>'+btn('Create live room','createRoom()','primary')+'</div><div class=columns><div><section><div class=spread><h2>Question bank</h2>'+btn('+ Add question','edit(-1)','link')+'</div><div class=spread><small id=summary></small>'+btn('First 3 only','questions.forEach((q,i)=>q.off=i>2);list()','link')+btn('Select all / none','selectAll()','link')+'</div><div id=list></div></section></div><div class=right><section><h2>Classroom settings</h2><label class="spread line">Display<select id=mode><option value=phone>Phone</option><option value=projector>Projector</option></select></label><p class=muted>Projector mode sends only answer controls to phones during the quiz.</p><label class="spread line">Time per question<select id=seconds>'+[0,30,60,90,120,180,300].map(t=>'<option value='+t+'>'+(t?t+' seconds':'Instructor paced')+'</option>').join('')+'</select></label>'+toggle('random','Shuffle questions',false)+toggle('shuffle','Shuffle choices for the room',false)+toggle('guard','Restrict copying and hide inactive quiz')+toggle('log','Record page interruptions')+'<label class=field>Student address<select style="width:100%" id=url>'+config.urls.map(x=>'<option>'+E(x)+'</option>').join('')+'</select></label><small>Students can use Wi-Fi or mobile data.</small></section><section><h2>Rooms & gradebooks</h2>'+(config.rooms.map(x=>'<div class="spread line">#'+x.code+' · '+x.phase+btn('Open',"room("+x.code+")")+'</div>').join('')||'No rooms yet.')+'</section><a href=practice.html target=_blank>Open local practice mode</a></div></div>'
- list()
+ legacy=legacyRows()
+ config=await api('setup',{legacy:!!legacy.length});questions=config.questions;bankVersion=config.version
+ if(!bankVersion)throw Error('Shared bank unavailable. Reload the page.')
+ templates=config.templates||[]
+ legacy=legacy.map(q=>({...q,section:q.section||templates.find(t=>t.title===q.title)?.section||'Other questions'}))
+ app.innerHTML='<div class=spread><div><small>Staff dashboard</small><h1>Quantum mechanics</h1></div>'+btn('Create live room','createRoom()','primary')+'</div><div class=columns><div><section><div class=spread><h2>Shared question bank</h2>'+btn('+ Add question','edit(-1)','link')+'</div><div class=spread><small id=sync>Shared · Up to date</small>'+btn('Refresh','refreshBank(true)','link')+'</div><div id=legacy></div><div id=review role=status></div><div class=spread><small id=summary></small>'+btn('First 3 only','questions.forEach((q,i)=>q.off=i>2);list()','link')+btn('Select all / none','selectAll()','link')+'</div><div id=list></div></section></div><div class=right><section><h2>Classroom settings</h2><label class="spread line">Display<select id=mode><option value=phone>Phone</option><option value=projector>Projector</option></select></label><p class=muted>Projector mode sends only answer controls to phones during the quiz.</p><label class="spread line">Time per question<select id=seconds>'+[0,30,60,90,120,180,300].map(t=>'<option value='+t+'>'+(t?t+' seconds':'Instructor paced')+'</option>').join('')+'</select></label>'+toggle('random','Shuffle questions',false)+toggle('shuffle','Shuffle choices for the room',false)+toggle('guard','Restrict copying and hide inactive quiz')+toggle('log','Record page interruptions')+'<label class=field>Student address<select style="width:100%" id=url>'+config.urls.map(x=>'<option>'+E(x)+'</option>').join('')+'</select></label><small>Students can use Wi-Fi or mobile data.</small></section><section><h2>Rooms & gradebooks</h2>'+(config.rooms.map(x=>'<div class="spread line">#'+x.code+' · '+x.phase+btn('Open',"room("+x.code+")")+'</div>').join('')||'No rooms yet.')+'</section><a href=practice.html target=_blank>Open local practice mode</a></div></div>'
+ list();showLegacy()
+ setInterval(()=>refreshBank(),30000)
+ window.addEventListener('focus',()=>refreshBank())
+ document.addEventListener('visibilitychange',()=>refreshBank())
 }
 function selectAll(){let clear=questions.every(q=>!q.off);questions.forEach(q=>q.off=clear);list()}
 function topicMap(){
@@ -37,7 +96,7 @@ function chooseSection(n){
  ids.forEach(i=>questions[i].off=clear);list()
 }
 function list(expand){
- localStorage.spinLiveQuestions=JSON.stringify(questions)
+
  const a=questions.filter(q=>!q.off)
  $('summary').textContent=a.length+' of '+questions.length+' selected · '+a.reduce((s,q)=>s+q.points,0)+' pts'
  let before=[...$('list').querySelectorAll('details')],open=new Set(before.filter(d=>d.open).map(d=>d.dataset.name))
@@ -45,20 +104,33 @@ function list(expand){
  $('list').innerHTML=topicMap().map(([name,ids],n)=>{
  const count=ids.filter(i=>!questions[i].off).length
  return '<details class=topic data-name="'+E(name)+'" '+(open.has(name)||!before.length&&!n?'open':'')+'><summary>'+E(name)+' <small>'+count+' / '+ids.length+'</small></summary><div class=spread><small>'+ids.reduce((s,i)=>s+(questions[i].off?0:questions[i].points),0)+' pts selected</small>'+btn(count===ids.length?'Clear section':'Select section','chooseSection('+n+')','link')+'</div>'+
- ids.map(i=>{let q=questions[i];return '<div class="row line"><input type=checkbox aria-label="Include question '+(i+1)+'" '+(q.off?'':'checked')+' onchange="questions['+i+'].off=!this.checked;list()"><div class=question><b>'+types[q.type]+' · '+q.points+' pts</b><div>'+E(q.title)+'</div></div>'+btn('Edit','edit('+i+')','link')+'</div>'}).join('')+'</details>'
+ ids.map(i=>{let q=questions[i];return '<div class="row line"><input type=checkbox aria-label="Include question '+(i+1)+'" '+(q.off?'':'checked')+' onchange="questions['+i+'].off=!this.checked;list()"><div class=question><b>'+types[q.type]+' · '+q.points+' pts</b><div>'+E(q.title)+'</div>'+(q.updated?'<small>Edited by '+(q.editor==='ta'?'TA':'instructor')+' · '+E(new Date(q.updated).toLocaleString())+'</small>':'')+'</div>'+btn('Edit','edit('+i+')','link')+'</div>'}).join('')+'</details>'
  }).join('')
 }
 function edit(i){
  let q=questions[i]||{title:'',points:2,type:'short',options:[],key:[],why:''}
- modal.innerHTML='<form id=edit><h2>Question editor</h2><label class=field>Section<input id=topicName list=topics maxlength=70 placeholder="Choose a section or type a new one" value="'+E(q.section)+'"><datalist id=topics>'+topicMap().map(([t])=>'<option value="'+E(t)+'"></option>').join('')+'</datalist></label><select id=type>'+Object.entries(types).map(([k,v])=>'<option value='+k+' '+(q.type==k?'selected':'')+'>'+v+'</option>').join('')+'</select><label class=field>Prompt<textarea id=title required>'+E(q.title)+'</textarea></label>'+field('Points','points',q.points,'number')+'<div id=choices><label class=field>Choices in A–H order, one per line<textarea id=options>'+E(q.options.join('\n'))+'</textarea></label>'+field('Correct letters, e.g. BCD','letters',q.type==='short'?'':q.key.map(j=>L[j]).join(''))+'</div><div id=written><label class=field>Accepted answers, one per line. Leave blank for manual grading.<textarea id=keys>'+E(q.type==='short'?q.key.join('\n'):'')+'</textarea></label>'+toggle('tensor','Accept ab × cd and equivalent factor order',q.tensor||false)+'</div><label class=field>Private grading guide<textarea id=why>'+E(q.why)+'</textarea></label><div class=spread><button type=button onclick="modal.close()">Cancel</button><button class=primary>Save question</button></div></form>'
+ modal.innerHTML='<form id=edit><h2>Question editor</h2><label class=field>Section<input id=topicName list=topics maxlength=70 placeholder="Choose a section or type a new one" value="'+E(q.section)+'"><datalist id=topics>'+topicMap().map(([t])=>'<option value="'+E(t)+'"></option>').join('')+'</datalist></label><select id=type>'+Object.entries(types).map(([k,v])=>'<option value='+k+' '+(q.type==k?'selected':'')+'>'+v+'</option>').join('')+'</select><label class=field>Prompt<textarea id=title required>'+E(q.title)+'</textarea></label>'+field('Points','points',q.points,'number')+'<div id=choices><label class=field>Choices in A–H order, one per line<textarea id=options>'+E(q.options.join('\n'))+'</textarea></label>'+field('Correct letters, e.g. BCD','letters',q.type==='short'?'':q.key.map(j=>L[j]).join(''))+'</div><div id=written><label class=field>Accepted answers, one per line. Leave blank for manual grading.<textarea id=keys>'+E(q.type==='short'?q.key.join('\n'):'')+'</textarea></label>'+toggle('tensor','Accept ab × cd and equivalent factor order',q.tensor||false)+'</div><label class=field>Staff grading guide<textarea id=why>'+E(q.why)+'</textarea></label><p id=issue role=alert></p><div class=spread><button type=button onclick="modal.close()">Cancel</button><button class=primary id=saveShared>Save to shared bank</button></div></form>'
  function change(){$('choices').hidden=$('type').value==='short';$('written').hidden=!$('choices').hidden}
  $('type').onchange=change;change();modal.showModal()
- $('edit').onsubmit=e=>{e.preventDefault();const lines=k=>$(k).value.split('\n').map(x=>x.trim()).filter(Boolean),type=$('type').value,short=type==='short',options=short?[]:lines('options'),key=short?lines('keys'):[...new Set($('letters').value.toUpperCase().replace(/[ ,]/g,''))].map(x=>L.indexOf(x)).sort(),points=+$('points').value
+ let copy=false
+ $('edit').onsubmit=async e=>{e.preventDefault();if(busy)return;const lines=k=>$(k).value.split('\n').map(x=>x.trim()).filter(Boolean),type=$('type').value,short=type==='short',options=short?[]:lines('options'),key=short?lines('keys'):[...new Set($('letters').value.toUpperCase().replace(/[ ,]/g,''))].map(x=>L.indexOf(x)).sort(),points=+$('points').value
  if(!Number.isInteger(points)||points<1||points>100||!$('title').value.trim()||!short&&(options.length<2||options.length>8||!key.length||key.some(x=>x<0||x>=options.length)||type==='single'&&key.length!==1))return alert('Check prompt, points (1–100), choices and correct letters.')
  const section=$('topicName').value.trim()||'Other questions'
- questions[i<0?questions.length:i]={section,off:!!q.off,title:$('title').value,type,options,key,points,tensor:short&&$('tensor').checked,why:$('why').value};list(section);modal.close()}
+ const question={section,title:$('title').value,type,options,key,points,tensor:short&&$('tensor').checked,why:$('why').value}
+ busy=true;$('saveShared').disabled=true
+ try{
+ const v=await api('bankSave',{question,...(copy?{}:refOf(q))})
+ applyBank(v,section);modal.close();$('sync').textContent='Saved to the shared bank'
+ }catch(e){
+ $('issue').textContent=e.message
+ if(e.message.includes('changed on another device')){
+ const latest=document.createElement('button');latest.type='button';latest.textContent='Load latest';latest.onclick=()=>openLatest(q.qid)
+ $('issue').append(' ',latest);copy=true;$('saveShared').textContent='Save as new question'
+ }
+ }finally{busy=false;$('saveShared').disabled=false}
+ }
 }
-async function createRoom(){if(questions.every(q=>q.off))return error('Select at least one question.');if(busy)return;busy=true;try{let a=await api('create',{qs:questions.filter(q=>!q.off),mode:$('mode').value,url:$('url').value,seconds:+$('seconds').value,shuffle:$('shuffle').checked,random:$('random').checked,log:$('log').checked,guard:$('guard').checked});room(a.code)}finally{busy=false}}
+async function createRoom(){if(questions.every(q=>q.off))return error('Select at least one question.');if(busy)return;busy=true;try{let a=await api('create',{refs:questions.filter(q=>!q.off).map(refOf),mode:$('mode').value,url:$('url').value,seconds:+$('seconds').value,shuffle:$('shuffle').checked,random:$('random').checked,log:$('log').checked,guard:$('guard').checked});room(a.code)}finally{busy=false}}
 function room(c){location.href=location.pathname+'?instructor&room='+c+location.hash}
 function home(){location.href=location.pathname+'?instructor'}
 function lobby(){return '<section id=join><h2>Scan to join</h2>'+qr(r.link)+'<div class=big>'+r.code+'</div><a target=_blank href="'+E(r.link)+'">'+E(r.link)+'</a></section>'}
@@ -103,7 +175,14 @@ async function exitStaff(){try{await api('staffOut')}finally{sessionStorage.remo
 if(host)$('role').innerHTML='<a href="./?instructor">Course dashboard</a> '+btn('Sign out','exitStaff()','link')
 if(query.has('instructor')&&!host)login();else if(!code){if(host)setup().catch(e=>{sessionStorage.removeItem('spinInstructor');host='';login();error(e)});else landing()}else{
  if(!host&&!screen&&!id)join();else refresh()
- setInterval(()=>{if(r?.phase!=='released'&&(host||screen||id)&&!(host&&['ended','released'].includes(r?.phase)))refresh()},4000)
+ const pollStart=Date.now()
+ function pollRoom(){
+ if(r?.phase==='released'||(host&&r?.phase==='ended'))return
+ const delay=r?.phase==='ended'?60000:host||screen?4000:r?.seconds&&r.seconds<=60&&Date.now()-pollStart<1800000?4000:8000
+ setTimeout(()=>{if(!document.hidden&&(host||screen||id))refresh();pollRoom()},delay)
+ }
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&(host||screen)&&r?.phase!=='released'&&!(host&&r?.phase==='ended'))refresh()})
+ pollRoom()
  setInterval(tick,300)
 }
 for(let k of ['copy','contextmenu','dragstart'])app.addEventListener(k,e=>{if(r?.guard&&!host&&!screen&&e.target.tagName!=='TEXTAREA')e.preventDefault()})

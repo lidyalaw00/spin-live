@@ -1,210 +1,31 @@
-<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Spin · Assessment studio</title>
+<!DOCTYPE html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Spin · Course demo</title>
 <style>
 *{box-sizing:border-box}body{margin:0;font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Arial,sans-serif;color:#1b2442;background:#f6f7fb}button,input,textarea,select{font:inherit;color:inherit;border:1px solid #d8deeb;background:white;border-radius:9px;padding:10px 14px;max-width:100%}button,a{cursor:pointer;font-weight:600;font-size:14px;text-decoration:none}button:hover{background:#efedff;border-color:#7971cf}button:disabled{opacity:.55;cursor:default}.primary,.primary:hover{background:#5742cd;color:white;border-color:#5742cd}.primary:hover{background:#4432ac}aside{position:fixed;inset:0 auto 0 0;background:#1d2348;color:white;width:226px;padding:28px 16px;display:flex;flex-direction:column;gap:6px}aside button,aside a{color:#dce0fa;display:flex;align-items:center;gap:13px;background:none;border:none;padding:13px 15px;text-align:left;border-radius:9px}aside button:hover,aside a:hover,aside .active{background:#393e70;color:white}aside .active{box-shadow:inset 3px 0 #bcabff}aside i{font-style:normal;font-weight:400;font-size:20px;width:22px;text-align:center}aside small{color:#bcc3e5;margin:24px 12px 8px}.brand{font-size:25px;letter-spacing:-1px;font-weight:700;display:flex;align-items:center;gap:10px;margin:0 10px 18px}.brand strong{font:italic 30px Georgia;background:#7763e9;width:39px;height:39px;border-radius:12px;display:grid;place-items:center;color:white}.bottom{margin-top:auto}.shell{margin-left:226px}header,.row,.between{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header,.between{justify-content:space-between}header{background:white;border-bottom:1px solid #e1e4ef;padding:17px 4%}main{max-width:1210px;padding:34px 4%;margin:auto}h1,h2,h3,p{margin:0 0 8px}h1{font-size:31px;letter-spacing:-1px}h2{font-size:20px;letter-spacing:-.4px}h3{font-size:17px}small,.muted{font-size:14px;color:#606c85}.tag{font-weight:600;font-size:13px;padding:5px 10px;background:#efecff;color:#563bb7;border-radius:30px;display:inline-block}.green{background:#e1f6ee;color:#116347}.yellow{background:#fff1ce;color:#825000}section,.card{padding:22px;border-radius:15px;border:1px solid #e0e5ef;background:white;margin:19px 0;box-shadow:0 2px 4px #161a4c04;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:15px}.grid .card{font-weight:500;position:relative;margin-bottom:0}.stat{font-size:33px;font-weight:650;letter-spacing:-1px;margin-top:5px}.tile{float:right;color:#5444b8;background:#eeebff;padding:8px 13px;border-radius:12px;font-size:21px}.grid .card:nth-child(2) .tile{background:#e3f6f3;color:#137666}.grid .card:nth-child(3) .tile{background:#fff0d2;color:#976606}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left;margin-top:14px;font-size:15px}td,th{padding:15px 10px;border-bottom:1px solid #edf0f6;white-space:nowrap}th{background:#f8f9fc;font-size:13px;color:#5b6581}td:first-child{font-weight:600}tr:last-child td{border:0}.box{background:#f1f0ff;color:#41357b;border-radius:12px;padding:17px;margin:16px 0}.answer{white-space:pre-wrap;border-left:3px solid #7763e9;background:#f6f7fc;padding:14px;margin:12px 0}.login{max-width:510px;margin:8vh auto;padding:20px}.login .brand{color:#35296d}.line{border-bottom:1px solid #ebedf4;padding:12px 0}.field{display:block;margin:12px 0;font-size:14px;font-weight:600}.field input,.field select,textarea{display:block;width:100%;margin-top:5px;font-weight:400;font-size:16px}textarea{min-height:100px}.row input[type=number]{width:90px}.grow{flex:1;min-width:130px}input[type=checkbox],input[type=radio]{width:18px;height:18px;accent-color:#5b46d7;vertical-align:middle}label{cursor:pointer}#msg:not(:empty){position:fixed;bottom:16px;right:16px;color:white;background:#222849;z-index:5;padding:14px;border-radius:10px;max-width:92vw}a{color:#5944cd}summary{cursor:pointer}#timer{position:sticky;top:0;padding:10px;background:#fdf2c9;z-index:2}.safe{user-select:none;-webkit-user-select:none}.safe textarea{user-select:text}.off .safe{visibility:hidden}.pill{display:inline-block;background:#f0f2f8;border-radius:8px;padding:8px 12px}button.link{border:none;background:none;color:#513ac3}.compact{max-width:820px}.bar{height:6px;background:#ebeaf8;border-radius:6px;overflow:hidden;margin:6px 0}.bar b{display:block;height:100%;background:#6451ce}.grade{width:100%;max-width:440px}.tiny{font-size:13px}
 @media(max-width:850px){aside{position:static;width:auto;flex-direction:row;padding:10px;overflow:auto;align-items:center}aside button,aside a{white-space:nowrap;padding:10px}aside small,aside i{display:none}.bottom{margin:0}.brand{margin:0 8px}.shell{margin:0}main{padding:20px 14px}.grid{gap:6px}.grid .card{padding:11px}.tile{display:none}section{padding:15px}h1{font-size:26px}.grid .card small{font-size:13px}.stat{font-size:26px}header{padding:10px 14px}.grid.fields{grid-template-columns:1fr}.field{margin:6px 0}.row input{max-width:100%}}
-.startclass{display:inline-block;text-decoration:none;padding:11px 17px;border-radius:10px;font-weight:600}#auth button{width:100%;min-height:48px}#pin{letter-spacing:.35em;font-size:21px;text-align:center}</style><body><div id=root></div><div id=msg role=status></div><script>function course(b,db,admin,user,now,bank,live){
- const need=(v,msg='Instructor access required')=>{if(!v)throw Error(msg)}
- const roster=db.get('roster')||[],jobs=db.get('jobs')||[],student=roster.find(x=>x.id===user),job=jobs.find(x=>x.id===b.job)
- const key=(j,id)=>'attempt:'+j.id+':'+id, get=(j,id)=>db.get(key(j,id))
- function finalize(j,x){
- if(!x||x.done||now<x.until)return x
- x.done=true;db.put(key(j,x.id),x);return x
- }
- const all=j=>j.ids.map(id=>finalize(j,get(j,id))).filter(Boolean)
- function plain(j){let {qs,ids,...info}=j;return {...info,max:qs.reduce((n,q)=>n+q.points,0)}}
- if(b.op==='mine'||b.op==='begin'||b.op==='submit'){
- need(student,'Sign in again.')
- if(b.op==='mine')return {now,student,jobs:jobs.filter(j=>j.ids.includes(user)).map(j=>{let x=finalize(j,get(j,user));return {...plain(j),until:x?.until,done:x?.done,grades:j.released&&x?x.answers.map((a,i)=>({score:a.score,comment:a.comment,title:j.qs[i].title})):null}})}
- need(job&&job.ids.includes(user)&&!job.released&&now>=job.start&&now<job.end,'This assignment is unavailable.')
- let x=finalize(job,get(job,user));need(!x?.done,'Attempt already closed.')
- if(b.op==='begin'){
- if(!x){x={id:user,until:Math.min(job.end,now+job.minutes*60000),answers:[],done:false};db.put(key(job,user),x)}
- return {now,until:x.until,questions:job.qs.map(({title,type,options,points})=>({title,type,options,points}))}
- }
- need(x&&now<x.until&&Array.isArray(b.values)&&b.values.length===job.qs.length,'Check attempt or deadline.')
- x.answers=job.qs.map((q,i)=>{
- let v=b.values[i],score=null
- if(q.type==='short'){
- need(typeof v==='string'&&v.length<=1500,'Check text length.')
- v=v.trim()
- if(!v)score=0
- else if(q.key.some(k=>k.trim()===v)||q.tensor&&/^(ab|ba)[xX×](cd|dc)$/.test(v.replace(/[\s·*⋅]/g,'')))score=q.points
- }else{
- need(Array.isArray(v)&&v.every(n=>Number.isInteger(n)&&n>=0&&n<q.options.length)&&new Set(v).size===v.length&&(q.type==='multi'||v.length<=1),'Invalid selection.')
- score=v.length===q.key.length&&v.every(n=>q.key.includes(n))?q.points:0
- v=v.map(n=>q.options[n]).join(' | ')
- }
- return {value:v,score,comment:''}
- });x.done=true;x.submitted=now;db.put(key(job,user),x);return {ok:true}
- }
- need(admin)
- if(b.op==='import'){
- need(Array.isArray(b.rows)&&b.rows.length>0&&b.rows.length<=500,'Import 1–500 rows.')
- let seen=new Set()
- for(let row of b.rows){
- need(typeof row.id==='string'&&/^[a-zA-Z0-9_.-]{1,64}$/.test(row.id)&&typeof row.name==='string'&&row.name.trim()&&row.name.length<=120&&typeof row.email==='string'&&/^[^\s@,<>]+@[^\s@,<>]+\.[^\s@,<>]+$/.test(row.email)&&row.email.length<=200,'Invalid roster entry.')
- row.email=row.email.toLowerCase()
- let old=roster.find(x=>x.id===row.id)
- need(!seen.has(row.id)&&(!old||old.email===row.email)&&!roster.some(x=>x.email===row.email&&x.id!==row.id),'Duplicate ID or conflicting email. No changes saved.')
- seen.add(row.id)
- if(old)old.name=row.name;else roster.push({id:row.id,name:row.name,email:row.email})
- }
- db.put('roster',roster);return {}
- }
- if(b.op==='desk')return {roster,jobs:jobs.map(j=>({...j,...plain(j),attempts:all(j)})),bank,live}
- if(b.op==='assign'){
- let {title,ids,start,end,minutes,source,policy}=b
- let parent=live.find(l=>l.code===source)
- need(!source||parent,'Choose an existing assessment.')
- let pool=parent?parent.qs:bank
- need(Array.isArray(b.items)&&b.items.length&&b.items.every(i=>Number.isInteger(i)&&pool[i]),'Select questions.')
- need(Array.isArray(ids)&&ids.length&&ids.every(id=>roster.some(s=>s.id===id))&&new Set(ids).size===ids.length,'Choose eligible students.')
- need(typeof title==='string'&&title.trim()&&title.length<=120&&Number.isInteger(start)&&Number.isInteger(end)&&end>Math.max(start,now)&&Number.isInteger(minutes)&&minutes>0&&minutes<=1440,'Check title, window and duration.')
- need(['missing','higher','separate'].includes(policy),'Invalid grade policy.')
- let qs=b.items.map(i=>pool[i])
- let j={id:String(jobs.length+1),title,ids,qs,start,end,minutes,source,policy,original:ids.map(id=>parent?.scores.find(s=>s.id===id)?.pct??null)}
- jobs.unshift(j);need(JSON.stringify(jobs).length<380000,'Course storage limit reached.');db.put('jobs',jobs);return {id:j.id}
- }
- if(b.op==='mark'||b.op==='publish'){
- need(job&&!job.released,'Grades locked.')
- let xs=all(job)
- if(b.op==='publish'){
- need(now>=job.end||xs.filter(x=>x.done).length===job.ids.length,'Wait for all attempts or the deadline.')
- need(xs.every(x=>x.answers.every(a=>a.score!==null)),'Review remaining answers.')
- job.released=true;db.put('jobs',jobs);return {}
- }
- let q=job.qs[b.i]
- need(q&&Number.isInteger(b.i)&&Array.isArray(b.ids)&&b.ids.length&&Number.isFinite(b.score)&&b.score>=0&&b.score<=q.points&&typeof b.comment==='string'&&b.comment.length<=1000,'Check selection, points and feedback.')
- let rows=b.ids.map(id=>xs.find(x=>x.id===id))
- need(rows.every(x=>x?.answers[b.i]?.value===b.value&&(b.ids.length===1||q.type==='short'&&x.answers[b.i].score===null)),'Answers changed. Refresh before grading.')
- for(let x of rows){Object.assign(x.answers[b.i],{score:b.score,comment:b.comment});db.put(key(job,x.id),x)}
- return {}
- }
- throw Error('Unknown operation.')
+.startclass{display:inline-block;text-decoration:none;padding:11px 17px;border-radius:10px;font-weight:600}#auth button{width:100%;min-height:48px}#pin{letter-spacing:.35em;font-size:21px;text-align:center}
+ .topic{margin:12px 0;border:1px solid #e0e3f0;border-radius:12px;overflow:hidden}
+ .topic summary{cursor:pointer;background:#f3f3fe;font-weight:650;padding:15px;color:#302d68}
+ .topic summary small{margin-left:8px;color:#6158a2;white-space:nowrap;font-size:13px}
+ .topic>div,.topic>label{padding:12px;margin:0}
+ .topic>button{margin:8px}.alt{display:grid;gap:6px}.alt button{font-size:14px}
+ aside{overflow:auto}.topic .question{min-width:0;overflow-wrap:anywhere}
+ #sync{color:#22634c}#issue,#review{color:#9f4326;overflow-wrap:anywhere}#review:not(:empty){background:#fff4d4;padding:10px;border-radius:8px}#list small{font-size:13px}#importForm{overflow-wrap:anywhere}#saveShared:disabled{opacity:.55}.remember{display:flex;align-items:flex-start;gap:10px;margin:14px 0;background:#f1f1fc;padding:14px;border-radius:12px;font-weight:600;cursor:pointer}.remember input{flex:none;margin:3px 0}.remember small{display:block;color:#505b76;font-weight:400;margin-top:4px}#role{display:flex;gap:9px;flex-wrap:wrap;align-items:center}aside button,aside a{flex-shrink:0}aside i{display:inline-flex;align-items:center;justify-content:center;flex:none}aside button.active{color:white}
+@media(max-width:850px){aside i{display:none}aside{scroll-padding-inline:10px}.shell header .row{gap:7px}.shell header b{font-size:14px}.shell header .tag{font-size:12px}.shell header button{padding:7px 10px}}
+@media(max-width:480px){.shell header{gap:5px}.shell .between>.row{gap:6px}.shell .between>.row>:is(button,a){padding:10px;font-size:13px}.shell .grid:not(.fields) .card{min-width:0;padding:10px 7px}.shell .card button{padding:5px 0}}
+@media(max-width:650px){
+.assessmentList :is(table,tbody){display:block}.assessmentList thead{display:none}
+.assessmentList tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:12px 0;border-top:1px solid #edf0f6}
+.assessmentList tr:last-child{padding-bottom:0}.assessmentList td{padding:0;border:none;white-space:normal}
+.assessmentList td:first-child{grid-column:1/-1}.assessmentList td:nth-child(5){grid-area:2/2/4/3}
+.assessmentList td:nth-child(3),.assessmentList td:nth-child(4){font-size:13px;color:#606c85}
+.assessmentList td:nth-child(3):before{content:'Finished '}.assessmentList td:nth-child(4){grid-column:1/-1}.assessmentList td:nth-child(4):before{content:'Due '}
 }
-const seedBank=[{"type": "multi", "title": "Which properties hold for every pure-state density matrix \u03c1?", "options": ["\u03c1 is invertible in every dimension", "Tr \u03c1 = 1", "\u03c1\u00b2 = \u03c1", "\u03c1 is Hermitian", "Tr \u03c1\u00b2 = 0"], "key": [1, 2, 3], "points": 3, "why": "A pure density operator is a rank-one orthogonal projector."}, {"type": "short", "title": "A qubit and a spin-1 particle form a composite system. What size is its density matrix?", "options": [], "key": ["6 \u00d7 6"], "tensor": false, "points": 2, "why": "Two times three gives six basis states. The operator is square."}, {"type": "short", "title": "A spin prepared along +x is measured along z. Explain the outcome probabilities.", "options": [], "key": [], "points": 2, "why": "The two z amplitudes have equal magnitude. Each outcome has probability one half."}]
-let store={},sampleStudents=Array.from({length:18},(_,i)=>({id:'QM'+String(i+1).padStart(3,'0'),name:['Iris Wu','Kai Chen','Nina Wang','Leo Huang','Mia Tsai','Jun Hsu','Aria Lin','Rui Pan','Noah Chou','Lily Ho','Hana Liu','Evan Fang','Anna Yang','Jan Lu','Maya Kao','Xin Hu','Ian Su','Sean Fu'][i],email:'qm'+(i+1)+'@campus.example'}))
-const demoDB={get:k=>structuredClone(store[k]),put:(k,v)=>store[k]=structuredClone(v)}
-function seed(){
- store={roster:sampleStudents}
- const t=Date.now(),base={op:'assign',start:t-3600000,end:t+86400000,minutes:15,policy:'missing',source:'',items:[0,1,2]}
- const run=(b,user)=>course(b,demoDB,!user,user,t,seedBank,[])
- run({...base,title:'Spin & measurement',ids:sampleStudents.slice(8,10).map(s=>s.id),start:t+7200000})
- run({...base,title:'Density operators & tensor products',ids:sampleStudents.slice(0,8).map(s=>s.id)})
- for(let n=1;n<8;n++){let id=sampleStudents[n].id;run({op:'begin',job:'2'},id);run({op:'submit',job:'2',values:[[1,2,3],n<4?'6 by 6':'6 × 6',n<5?'Equal amplitudes in the measurement basis.':'Each outcome has probability ½.']},id)}
-}
-seed()
-window.demoCall=(b,admin,user)=>{
- if(b.op==='otp')return {}
- if(b.op==='verify'){let x=store.roster.find(s=>s.email===b.email);if(!x||b.pin!=='482316')throw Error('Enter the six-digit sandbox code.');return {session:x.id}}
- return course(b,demoDB,admin,user,Date.now(),seedBank,[{code:'687314',qs:seedBank.slice(0,3),scores:sampleStudents.slice(0,5).map((s,i)=>({id:s.id,pct:60+i*5}))}])
-}
-function resetDemo(){if(confirm('Restore sample roster and grades?')){seed();for(let k of Object.keys(sessionStorage))if(k.startsWith('draft-sample'))sessionStorage.removeItem(k);selected='';go('Overview')}}
-const $=k=>document.getElementById(k),root=$('root'),demo=!!window.demoCall,query=new URLSearchParams(location.search)
-let admin=demo||query.has('instructor'),host=demo?'demo':sessionStorage.spinInstructor,session=demo?'':sessionStorage.spinSession,tab='Overview',data,selected='',qi=0,rows=[],draft,student,attempt,delay=0,notice,seq=0,quizId,loginMail='',busy=false
-const E=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;'),B=(t,fn,c='')=>'<button class="'+c+'" onclick="'+fn+'">'+t+'</button>',F=(t,id,v='',type='text')=>'<label class=field>'+t+'<input required type="'+type+'" id="'+id+'" value="'+E(v)+'"></label>',option=(v,t,s)=>'<option value="'+E(v)+'" '+(s?'selected':'')+'>'+E(t)+'</option>',tag=(t,c='')=>'<span class="tag '+c+'">'+E(t)+'</span>',date=t=>new Date(t).toLocaleString('en-GB',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}),dt=t=>new Date(t-new Date(t).getTimezoneOffset()*60000).toISOString().slice(0,16),now=()=>Date.now()+delay,brand='<div class=brand><strong>ψ</strong>Spin</div>'
-function say(t){$('msg').textContent=t;clearTimeout(notice);notice=setTimeout(()=>$('msg').textContent='',5500)}
-window.onunhandledrejection=e=>say(e.reason.message||e.reason)
-async function call(op,body={}){
- if(demo)return window.demoCall({op,...body},admin,session)
- if(!API_BASE)throw Error('Configure the Worker URL in config.js.')
- let res=await fetch(API_BASE+'/api',{method:'POST',body:JSON.stringify({op,host:admin?host:undefined,session:admin?undefined:session,...body})})
- let v=await res.json();if(v.error)throw Error(v.error);return v
-}
-function signout(){for(let k of Object.keys(sessionStorage))if(k.startsWith('draft-'))sessionStorage.removeItem(k);sessionStorage.removeItem('spinInstructor');sessionStorage.removeItem('spinSession');if(demo){admin=true;session='';go('Overview')}else location.href='./'}
-function login(teacher=false,code=false){
- admin=teacher;tab='Login'
- root.innerHTML='<div class=login>'+brand+'<section><h1>'+(teacher?'Instructor sign in':code?'Check your email':'Student sign in')+'</h1><p class=muted>'+(teacher?'Enter your private instructor key.':code?'If '+E(loginMail)+' is on the roster, a code will arrive shortly. Valid for 10 minutes.':'Use the university email listed in Moodle.')+'</p>'+(demo?'<div class=box>Sandbox only · No email is sent.'+(code?' Your test code is <b>482316</b>.':' Choose a sample student below.')+'</div>':'')+'<form id=auth>'+(teacher?F('Instructor key','key','','password'):code?F('Six-digit code','pin'):demo?'<select class=grade id=email>'+data.roster.map(x=>option(x.email,x.name+' · '+x.email,data.jobs[0]?.ids[0]===x.id)).join('')+'</select>':F('University email','email',loginMail,'email'))+'<p></p><button class=primary>'+(teacher?'Sign in':code?'Verify code':'Send sign-in code')+'</button></form><br>'+(demo?B('Back to instructor','signout()'):code?B('Change email or resend','login()'):'<a href="'+(teacher?'./':'?instructor')+'">'+(teacher?'Student sign in':'Instructor sign in')+'</a>')+'</section></div>'
- if(code)Object.assign($('pin'),{inputMode:'numeric',autoComplete:'one-time-code',maxLength:6,pattern:'[0-9]{6}'})
- if(!demo&&!teacher&&!code)$('email').autocomplete='email'
- $('auth').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{
- if(teacher){host=$('key').value;await go('Overview');sessionStorage.spinInstructor=host}
- else if(!code){loginMail=$('email').value.trim().toLowerCase();await call('otp',{email:loginMail});login(false,true)}
- else{session=(await call('verify',{email:loginMail,pin:$('pin').value})).session;if(!demo)sessionStorage.spinSession=session;await mine()}
- }finally{busy=false}}
-}
-const pending=j=>j.attempts.reduce((n,x)=>n+x.answers.filter(a=>a.score===null).length,0),job=()=>data.jobs.find(j=>j.id===selected),person=id=>data.roster.find(s=>s.id===id),status=j=>j.released?tag('Released','green'):now()<j.start?tag('Scheduled'):now()>j.end||j.attempts.filter(x=>x.done).length===j.ids.length?tag('Grading','yellow'):tag('Open','green')
-async function go(t,id=selected){
- let n=++seq;let d=await call('desk');if(n!==seq)return;data=d;tab=t;selected=id||d.jobs[0]?.id||'';if(!job())selected=d.jobs[0]?.id||'';qi=0;render()
-}
-function render(){
- let names=['Overview','Roster','Make-ups','Grading','Gradebook']
- root.innerHTML='<aside>'+brand+'<small>QUANTUM MECHANICS</small>'+names.map((t,i)=>B('<i>'+['▦','♙','◷','✓','▤'][i]+'</i>'+t,"go('"+t+"')",t===tab?'active':'')).join('')+(demo?'':'<a href="live.html?instructor"><i>◉</i>Live classroom</a>')+'<div class=bottom></div>'+(demo?B('Reset sample data','resetDemo()'):B('Sign out','signout()'))+'</aside><div class=shell><header><b>Quantum Mechanics</b><div class=row>'+(demo?tag('Sandbox · fictional data','yellow')+B('Try student login','login()'):tag('Instructor')+B('Refresh',"go(tab)"))+'</div></header><main id=page></main></div>'
- $('page').innerHTML=({Overview:overview,Roster:roster,'Make-ups':makeups,Grading:grading,Gradebook:book})[tab]()
-}
-function title(t,sub,action=''){return '<div class=between><div><h1>'+t+'</h1><div class=muted>'+sub+'</div></div>'+action+'</div>'}
-function table(h,rs){return '<div class=scroll><table><thead><tr>'+h.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rs.map(a=>'<tr>'+a.map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
-function overview(){
- let n=data.jobs.reduce((s,j)=>s+pending(j),0)
- if(!data.roster.length)return title('Set up your class','Start with your Moodle student list.')+'<section><h2>Import your roster</h2><p>Choose a CSV with student IDs, names and university emails. You can check it before saving.</p>'+B('Import Moodle roster',"go('Roster')",'primary')+'</section>'
- return title('Class dashboard','Quantum Mechanics · '+data.roster.length+' students','<div class=row>'+B('Assign make-up 補考',"go('Make-ups')",demo?'primary':'')+(demo?'':'<a class="primary startclass" href="live.html?instructor">Start live quiz</a>')+'</div>')+'<div class=grid>'+[['Students',data.roster.length,'♙','Roster'],['Make-ups',data.jobs.length,'◷','Make-ups'],['To grade',n,'✓','Grading']].map(([s,num,i,t])=>'<div class=card><span class=tile>'+i+'</span><small>'+s+'</small><div class=stat>'+num+'</div>'+B(t==='Grading'?'Review':'View',"go('"+t+"')",'link')+'</div>').join('')+'</div><section><h2>Make-up quizzes · 補考</h2>'+(data.jobs.length?table(['Assessment','Status','Finished','Due',''],data.jobs.map(j=>[E(j.title),status(j),j.attempts.filter(x=>x.done).length+' / '+j.ids.length,date(j.end),B('Review',"go('Grading','"+j.id+"')")])):'No make-ups assigned yet.')+'</section><section><h2>Short answers awaiting review</h2>'+(n?data.jobs.map(j=>j.qs.map((q,i)=>{let a=j.attempts.filter(x=>x.answers[i]?.score===null);return a.length?'<div class="between line"><div class=grow><small>'+E(j.title)+' · '+a.length+' responses</small><div>'+E(q.title)+'</div></div>'+B('Grade groups',"selected='"+j.id+"';qi="+i+";tab='Grading';render()")+'</div>':''}).join('')).join(''):'No pending answers.')+'</section>'
-}
-function parse(text){
- let sep=[',',';','\t'].sort((a,b)=>text.split('\n')[0].split(b).length-text.split('\n')[0].split(a).length)[0],out=[],line=[],s='',quoted=false
- for(let i=0;i<=text.length;i++){let c=text[i]??'\n';if(c==='"'){if(quoted&&text[i+1]==='"'){s+='"';i++}else quoted=!quoted}else if(!quoted&&(c===sep||c==='\n')){line.push(s.trim());s='';if(c==='\n'){if(line.some(Boolean))out.push(line);line=[]}}else s+=c}
- if(quoted||out.length<2)throw Error('Check the CSV header, rows and quotes.')
- let h=out.shift().map(x=>x.toLowerCase().replace(/[ _-]/g,'')),col=(...a)=>h.findIndex(x=>a.includes(x))
- let id=col('idnumber','studentid','studentnumber','學號','識別號','id號碼','username','帳號','使用者名稱'),mail=col('emailaddress','email','電子郵件','電子郵件信箱','電子郵件地址'),name=col('fullname','name','姓名','全名'),first=col('firstname','名','名字'),last=col('lastname','姓','姓氏')
- if(id<0||mail<0||name<0&&first<0&&last<0)throw Error('Include ID number, Email address and Full name or First name / Last name.')
- return out.map(a=>({id:a[id],email:a[mail]?.toLowerCase(),name:a[name]||[a[first],a[last]].filter(Boolean).join(' ')}))
-}
-const sample='ID number,First name,Last name,Email address\nQM019,Mei,Lin,mei@campus.example\nQM020,Andre,Chen,andre@campus.example'
-function roster(){return title('Course roster','Moodle CSV · '+data.roster.length+' students')+'<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section><section><h2>Enrolled students</h2>'+table(['ID','Name','University email'],data.roster.map(x=>[E(x.id),E(x.name),E(x.email)]))+'</section>'}
-async function readFile(el){if(el.files[0]){$('csv').value=await el.files[0].text();previewRows()}}
-function previewRows(){rows=[];$('preview').innerHTML='';try{rows=parse($('csv').value);$('preview').innerHTML='<p>'+rows.length+' rows · Check IDs and university email addresses.</p>'+table(['ID','Name','Email'],rows.map(x=>[E(x.id),E(x.name),E(x.email)]))+B('Confirm import','commitRows()','primary')}catch(e){say(e.message)}}
-async function commitRows(){if(!rows.length)return;await call('import',{rows});await go('Roster');say('Roster updated')}
-function makeups(){
- return title('Assign make-up · 補考','One timed attempt per selected student. Times use your browser’s time zone.')+'<form onsubmit="event.preventDefault();assign()"><section>'+F('Quiz title','title','QM · Make-up '+(data.jobs.length+1))+'<div class="grid fields">'+F('Opens','start',dt(now()),'datetime-local')+F('Closes','end',dt(now()+86400000),'datetime-local')+F('Minutes','minutes',15,'number')+'</div><label class=field>Source<select id=source onchange="pool()">'+option('','QM question bank')+data.live.map(l=>option(l.code,'Released live quiz #'+l.code)).join('')+'</select></label><label class=field>Grade policy<select id=policy><option value=missing>Replace missing score only</option><option value=higher>Keep higher percentage</option><option value=separate>Separate make-up score</option></select></label><p class=muted>Original scores come from a selected live quiz. Standalone make-ups have no original score.</p></section><section><h2>Eligible students</h2><input placeholder="Search name or ID" oninput="filterPeople(this.value)"><div style="max-height:250px;overflow:auto">'+data.roster.map((x,i)=>'<label class="row line person"><input type=checkbox name=people value="'+i+'">'+E(x.name)+' <small>'+E(x.id)+'</small></label>').join('')+'</div></section><section><h2>Questions</h2><div id=pool>'+items(data.bank)+'</div></section><button class=primary>Assign selected students</button></form>'
-}
-function filterPeople(v){document.querySelectorAll('.person').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(v.toLowerCase())?'flex':'none')}
-function items(qs){return qs.map((q,i)=>'<label class="row line"><input name=item type=checkbox value='+i+' '+(i<3?'checked':'')+'><span class=grow>'+E(q.title)+'</span><small>'+q.points+' pts</small></label>').join('')}
-function pool(){$('pool').innerHTML=items(data.live.find(x=>x.code===$('source').value)?.qs||data.bank)}
-async function assign(){if(busy)return;busy=true;try{let vals=n=>[...document.querySelectorAll('input[name='+n+']:checked')].map(x=>+x.value)
- let {id}=await call('assign',{title:$('title').value,source:$('source').value,policy:$('policy').value,start:+new Date($('start').value),end:+new Date($('end').value),minutes:+$('minutes').value,ids:vals('people').map(i=>data.roster[i].id),items:vals('item')})
- await go('Overview',id);say('Assigned. Students can sign in to view the quiz.')}finally{busy=false}}
-function selector(){return '<label class=field>Assessment<select onchange="selected=this.value;qi=0;render()">'+data.jobs.map(j=>option(j.id,j.title,j.id===selected)).join('')+'</select></label>'}
-let groups=[]
-function grading(){
- let j=job();if(!j)return 'Assign a make-up to begin grading.'
- let q=j.qs[qi],map=new Map();groups=[]
- for(let x of j.attempts){let a=x.answers[qi];if(!a)continue
- if(a.score===null&&q.type==='short'){if(!map.has(a.value))map.set(a.value,[]);map.get(a.value).push(x)}
- else groups.push([x])}
- groups=[...map.values(),...groups]
- return title('Grade answers',pending(j)+' awaiting review across all questions',j.released?tag('Released','green'):B('Release grades','release()','primary'))+'<section>'+selector()+'<label class=field>Question<select onchange="qi=+this.value;render()">'+j.qs.map((x,i)=>option(i,'Q'+(i+1)+' · '+x.title,i===qi)).join('')+'</select></label><h2>'+E(q.title)+'</h2><div class=box><b>Grading guide · '+q.points+' pts</b><br>'+E(q.why)+'</div><p class=muted>Matching pending text is grouped exactly. Uncheck anyone who needs separate feedback.</p></section>'+groups.map((g,i)=>{
- let a=g[0].answers[qi];return '<section><div class=between><b>'+g.length+' response'+(g.length===1?'':'s')+'</b>'+tag(a.score===null?'Pending':a.score+' / '+q.points,a.score===null?'yellow':'green')+'</div><div class=answer>'+E(a.value||'Blank')+'</div><div class=row>'+g.map((x,n)=>'<label class=pill>'+(!j.released?'<input type=checkbox checked name=g'+i+' value='+n+'> ':'')+E(person(x.id).name)+' · '+E(x.id)+'</label>').join('')+'</div><p></p>'+(j.released?E(a.comment):'<div class=row><input type=number aria-label="Points" min=0 max='+q.points+' step=any id=score'+i+' value="'+E(a.score)+'" placeholder="Pts"> / '+q.points+'<input class=grow id=comment'+i+' placeholder="Feedback" value="'+E(a.comment)+'">'+B(g.length>1?'Apply to selected':'Save grade','mark('+i+')','primary')+'</div>')+'</section>'}).join('')+(!groups.length?'<p>No answers submitted yet.</p>':'')
-}
-async function mark(i){
- let ids=[...document.querySelectorAll('input[name=g'+i+']:checked')].map(el=>groups[i][+el.value].id)
- if(!ids.length||!$('score'+i).value)return say('Select students and enter points.')
- let score=+$('score'+i).value,comment=$('comment'+i).value
- if(ids.length>1&&!confirm('Apply '+score+' points and this feedback to '+ids.length+' students?'))return
- await call('mark',{job:selected,i:qi,ids,value:groups[i][0].answers[qi].value,score,comment})
- let d=await call('desk');let unsaved=groups.map((g,n)=>({id:g[0].id,v:$('score'+n).value,c:$('comment'+n).value,changed:$('score'+n).value!==$('score'+n).defaultValue||$('comment'+n).value!==$('comment'+n).defaultValue})).filter((a,n)=>n!==i&&a.changed);data=d;render();for(let a of unsaved){let n=groups.findIndex(g=>g[0].id===a.id);if(n>=0){$('score'+n).value=a.v;$('comment'+n).value=a.c}}say('Saved '+ids.length+' grades.')
-}
-async function release(){if(confirm('Release and lock all grades for this make-up?')){await call('publish',{job:selected});await go('Gradebook')}}
-function scores(j){return j.ids.map((id,i)=>{let x=j.attempts.find(y=>y.id===id),a=j.original[i],done=x?.done&&x.answers.every(v=>v.score!==null),b=done?Math.round(x.answers.reduce((s,v)=>s+v.score,0)*10000/j.max)/100:null
- let final=j.policy==='separate'?b:j.policy==='higher'&&a!=null&&b!=null?Math.max(a,b):a??b
- return [id,person(id).name,a==null?'':+a.toFixed(2),b??'',final==null?'':+final.toFixed(2),done?(x.submitted?'Graded':'Expired'):x?.done?'Pending':now()>j.end?'Missed':x?'In progress':'Assigned']})}
-const headings=['ID number','Name','Original %','Make-up %','Final %','Status']
-function book(){let j=job();if(!j)return 'No assignments yet.';return title('Gradebook','Original grades are preserved.',B('Export CSV','exportFile()','primary'))+'<section>'+selector()+'<div class=between>'+tag(({missing:'Replace missing only',higher:'Highest score',separate:'Separate score'})[j.policy])+status(j)+'</div>'+table(headings,scores(j).map(row=>row.map(v=>E(v===''?'—':v))))+'<p class=muted>Scores are percentages. Unreleased scores are provisional. In separate mode, Final refers to the separate make-up column.</p></section>'}
-function exportFile(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+[headings,...scores(job())].map(row=>row.map(x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));a.download='QM-makeup-'+selected+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
-async function mine(){
- admin=false;let m=await call('mine');student=m.student;delay=m.now-Date.now();tab='Student'
- if(!demo&&query.get('join')){location.replace('live.html?join='+encodeURIComponent(query.get('join')));return}
- root.innerHTML='<header>'+brand+B(demo?'Back to instructor':'Sign out','signout()')+'</header><main class=compact>'+title('My assessments',E(student.name)+' · '+E(student.id),B('Refresh','mine()'))+(!demo?'<section><h2>Live classroom</h2><form action=live.html><input name=join pattern="[0-9]{6}" required placeholder="Room code" inputmode=numeric> <button class=primary>Join</button></form></section>':'')+'<h2>Make-ups · 補考</h2>'+(m.jobs.map(j=>'<section><h2>'+E(j.title)+'</h2><p>'+date(j.start)+' – '+date(j.end)+' · '+j.minutes+' min · '+j.max+' pts</p>'+(j.grades?'<h2>'+j.grades.reduce((s,a)=>s+a.score,0)+' / '+j.max+'</h2>'+j.grades.map(a=>'<div class=line>'+E(a.title)+'<br><b>'+a.score+' pts</b> '+E(a.comment)+'</div>').join(''):j.done?'Attempt closed · awaiting grades':now()<j.start?'Upcoming':now()>=j.end?'Closed':B(j.until?'Resume':'Start make-up',"begin('"+j.id+"')",'primary'))+'</section>').join('')||'<section>No make-ups assigned.</section>')+'</main>'
-}
-async function begin(id){
- if(!confirm('Start or resume your single attempt? The timer continues if you leave. Submit before time expires.'))return
- attempt=await call('begin',{job:id});delay=attempt.now-Date.now();quizId=id;tab='Attempt';draft='draft-'+(demo?'sample':'real')+student.id+'-'+id
- let values=JSON.parse(sessionStorage.getItem(draft)||'[]')
- root.innerHTML='<main class="compact safe"><div id=timer></div><h1>Make-up quiz</h1><p class=muted>Drafts are saved in this tab only. Submit before the deadline. Unsubmitted work receives zero.</p><form id=attempt>'+attempt.questions.map((q,i)=>'<section><small>Q'+(i+1)+' · '+q.points+' pts · '+({multi:'Select all that apply',single:'Select one',short:'Short answer'})[q.type]+'</small><h2>'+E(q.title)+'</h2>'+(q.type==='short'?'<textarea id=t'+i+' maxlength=1500>'+E(values[i])+'</textarea>':q.options.map((v,n)=>'<label class="row line"><input type='+(q.type==='multi'?'checkbox':'radio')+' name=a'+i+' value='+n+' '+(values[i]?.includes(n)?'checked':'')+'><span class=grow>'+E(v)+'</span></label>').join(''))+'</section>').join('')+'<button class=primary>Submit quiz</button></form></main>'
- function read(){return attempt.questions.map((q,i)=>q.type==='short'?$('t'+i).value:[...document.querySelectorAll('input[name=a'+i+']:checked')].map(x=>+x.value))}
- $('attempt').oninput=()=>sessionStorage.setItem(draft,JSON.stringify(read()))
- $('attempt').onsubmit=async e=>{e.preventDefault();if(!confirm('Submit final answers?'))return;await call('submit',{job:id,values:read()});sessionStorage.removeItem(draft);await mine();say('Quiz submitted')}
-}
-setInterval(()=>{if(tab==='Attempt'&&$('timer')){let s=Math.ceil((attempt.until-now())/1000);$('timer').textContent='Time left · '+Math.max(0,s)+' seconds';if(s<=0){tab='Expired';mine()}}},500)
-document.addEventListener('visibilitychange',()=>document.body.classList.toggle('off',document.hidden))
-for(let k of ['contextmenu','copy','dragstart'])document.addEventListener(k,e=>{if(tab==='Attempt'&&e.target.tagName!=='TEXTAREA')e.preventDefault()})
-if(!demo&&!window.API_BASE)root.innerHTML='<div class=login>'+brand+'<section><h1>Quantum Mechanics</h1><p>Class sign-in is still being set up.</p><a class="primary startclass" href="demo.html">Explore the demo</a><p class=muted>Fictional students only. Changes reset on reload.</p></section></div>';else if(demo)go('Overview');else if(admin&&host)go('Overview').catch(()=>login(true));else if(!admin&&session)mine().catch(()=>login());else login(admin)
-</script></body></html>
+.methods{display:flex;padding:4px;border-radius:13px;background:#f1f2fa;margin:18px 0 14px}.methods button{flex:1;background:transparent;border:0;color:#585e77;padding:11px 4px}.methods button[aria-pressed=true]{color:#4733b2;background:white;box-shadow:0 1px 4px #1d234822}
+#loginError{color:#ae252d;font-size:14px}#auth+.muted{margin-top:14px}
+.steps{margin:12px 0 0;color:#4b3ca7;font-size:14px}.steps summary{font-weight:600}.steps ol{padding-left:21px;color:#3b465e}.steps li{margin-bottom:8px}
+#worksheet{margin-top:16px;border-top:1px solid #e0e5ef;padding-top:14px}
+.matchList{max-height:280px;overflow:auto;margin:4px 0 12px}.matchList .scroll{overflow:visible}.matchList table{margin:0}.matchList th{position:sticky;top:0}.matchList td{padding:8px}
+.codeDialog{color:#1b2442;max-width:min(470px,94vw);border:none;border-radius:16px;padding:24px;overflow-wrap:anywhere}.codeDialog::backdrop{background:#1d234860}.codeDialog p,#privateCode .row,#codeResult button{margin:14px 0}.codeDialog input{font-family:monospace}
+#codeResult .box p:last-child{margin-bottom:0}#codes .row label,.codeDialog .row label{font-size:14px}.login #activation{font-family:monospace}
+@media(max-width:480px){.login{margin:2vh auto;padding:12px}.login section{padding:17px}.login input{min-height:44px}.login #remember{min-height:18px}}
+</style><body><div id=root></div><div id=msg role=status></div><script src="demo.js?v=6.4"></script><script src="moodle.js?v=6.3"></script><script src="studio.js?v=6.4"></script></body></html>

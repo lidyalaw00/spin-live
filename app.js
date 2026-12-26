@@ -388,38 +388,13 @@ function previewProjector(){
 async function control(action){if(busy)return;if(action==='release'&&!confirm('Release scores, prompts and comments to the participants? Grades will be locked.'))return;busy=true;try{await api('control',{action,phase:r.phase,i:r.i,rev:r.rev});cache='';await refresh()}finally{busy=false}}
 function grading(){
  let q=r.qs[gi],released=r.phase==='released'
- return '<section><div class=spread><h1>Gradebook</h1>'+(released?'<b>Grades released</b>':pending()?'<span class=pill>'+pending()+' pending</span>':btn('Release grades',"control('release')",'primary'))+'</div><p>'+students().length+' participants · '+r.total+' points · Missing submissions count as zero.</p><select style="width:100%" onchange="gi=+this.value;hostView()">'+r.qs.map((v,i)=>'<option value='+i+' '+(i===gi?'selected':'')+'>Q'+(i+1)+' · '+E(v.title)+'</option>').join('')+'</select><h2 class=prompt>'+E(q.title)+'</h2><p>'+E(q.why)+'</p>'+stats(gi)+(released?'':batchPanel())+'</section>'+students().sort(([,a],[,b])=>Number(b.answers[gi]?.score===null)-Number(a.answers[gi]?.score===null)).map(([k,x])=>{let a=x.answers[gi];return '<section><div class=spread><h2>'+E(x.name)+'</h2><small>Current total '+points(x)+' / '+r.total+' · '+x.events.length+' page interruptions</small></div>'+(x.events.length?'<details><summary>Interruption log</summary>'+x.events.map(e=>'Q'+(e.i+1)+' · '+new Date(e.time).toLocaleTimeString()).join('<br>')+'</details>':'')+(!a?'No response': '<div class=response>'+E(a.value)+'</div><b>'+(a.score===null?'Pending review':a.reviewed?'Reviewed':a.match?'Accepted match':'Auto-graded')+'</b>'+(released?' · '+a.score+' / '+q.points+' '+E(a.comment):'<div class=row><input style="width:90px" aria-label="Score" id=s'+k+' type=number min=0 max='+q.points+' step=any value="'+E(a.score)+'"> / '+q.points+'<input style="flex:1" id=c'+k+' placeholder="Feedback" maxlength=1000 value="'+E(a.comment)+'">'+btn('Save grade',"grade('"+k+"')",'primary')+'</div>'))+'</section>'}).join('')
+ return '<section><div class=spread><h1>Gradebook</h1>'+(released?'<b>Grades released</b>':pending()?'<span class=pill>'+pending()+' pending</span>':btn('Release grades',"control('release')",'primary'))+'</div><p>'+students().length+' participants · '+r.total+' points · Unanswered questions count as zero. The CSV leaves pending scores and their totals blank.</p><select style="width:100%" onchange="gi=+this.value;hostView()">'+r.qs.map((v,i)=>'<option value='+i+' '+(i===gi?'selected':'')+'>Q'+(i+1)+' · '+E(v.title)+'</option>').join('')+'</select><h2 class=prompt>'+E(q.title)+'</h2><p>'+E(q.why)+'</p>'+stats(gi)+(released?'':batchPanel())+'</section>'+students().sort(([,a],[,b])=>Number(b.answers[gi]?.score===null)-Number(a.answers[gi]?.score===null)).map(([k,x])=>{let a=x.answers[gi];return '<section><div class=spread><h2>'+E(x.name)+'</h2><small>Current total '+points(x)+' / '+r.total+' · '+x.events.length+' page interruptions</small></div>'+(x.events.length?'<details><summary>Interruption log</summary>'+x.events.map(e=>'Q'+(e.i+1)+' · '+new Date(e.time).toLocaleTimeString()).join('<br>')+'</details>':'')+(!a?'No response': '<div class=response>'+E(a.value)+'</div><b>'+(a.score===null?'Pending review':a.reviewed?'Reviewed':a.match?'Accepted match':'Auto-graded')+'</b>'+(released?' · '+a.score+' / '+q.points+' '+E(a.comment):'<div class=row><input style="width:90px" aria-label="Score" id=s'+k+' type=number min=0 max='+q.points+' step=any value="'+E(a.score)+'"> / '+q.points+'<input style="flex:1" id=c'+k+' placeholder="Feedback" maxlength=1000 value="'+E(a.comment)+'">'+btn('Save grade',"grade('"+k+"')",'primary')+'</div>'))+'</section>'}).join('')
 }
 async function grade(k){let v=$('s'+k).value;if(!v)return error('Enter a score');let a={id:k,i:gi,score:+v,comment:$('c'+k).value};await api('grade',a);$('error').textContent='';Object.assign(r.students[k].answers[gi],{score:a.score,comment:a.comment,reviewed:true});let box=$('s'+k).closest('section');box.querySelector('b').textContent='Saved';box.querySelector('small').textContent='Current total '+points(r.students[k])+' / '+r.total+' · '+r.students[k].events.length+' page interruptions';if($('writtenStats'))$('writtenStats').outerHTML=stats(gi);let badge=app.querySelector('section .pill');if(badge){if(!pending())badge.outerHTML=btn('Release grades',"control('release')",'primary');else badge.textContent=pending()+' pending'}}
-async function csv(button){
- if(button.disabled)return
- button.disabled=true
- button.textContent='Preparing CSV…'
+function csv(button){
  error('')
- try{
-  // Refresh both snapshots because staff can correct an ID after a quiz ends.
-  const [room,{roster}]=await Promise.all([api('state'),isDemo?window.demoCall({op:'desk'},true):api('desk')])
-  const names=new Map(roster.map(s=>[s.id,s.name]))
-  const rows=[['Student ID','Name','Question','Response','Score','Max','Feedback','Total','Pending','Interruptions']]
-  for(const x of Object.values(room.students)){
-   const studentId=x.uid||x.name
-   const name=names.get(studentId)
-   if(!name)throw Error('Could not match student '+studentId+' to the roster. Refresh the room and check the student ID before exporting.')
-   const total=points(x),remaining=Object.values(x.answers).filter(a=>a.score===null).length
-   room.qs.forEach((q,i)=>{
-    const a=x.answers[i]
-    rows.push([studentId,name,q.title,a?.value||'',a?a.score??'Pending':0,q.points,a?.comment||'',total,remaining,x.events.length])
-   })
-  }
-  const cell=x=>'"'+String(x).replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"'
-  const text=rows.map(row=>row.map(cell).join(',')).join('\r\n')
-  const el=document.createElement('a')
-  el.download='Spin-'+code+'.csv'
-  el.href=URL.createObjectURL(new Blob(['\uFEFF'+text],{type:'text/csv;charset=utf-8'}))
-  el.click()
-  setTimeout(()=>URL.revokeObjectURL(el.href),2000)
- }catch(e){error(e)}
- finally{button.disabled=false;button.textContent='Export CSV'}
+ const desk=()=>isDemo?window.demoCall({op:'desk'},true):api('desk')
+ return downloadGrades(button,desk,()=>api('state'),null,'Spin-'+code+'.csv').catch(error)
 }
 function student(){
  let q=r.question;chosen=[];app.className=r.guard?'guard':''

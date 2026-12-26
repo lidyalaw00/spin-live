@@ -195,7 +195,7 @@ function liveSheet(j){
 }
 function liveBook(j){
  const [h,...rows]=liveSheet(j)
- return title('Gradebook','Live quiz · '+j.attempts.length+' participants',B('Export CSV','exportFile()','primary'))+
+ return title('Gradebook','Live quiz · '+j.attempts.length+' participants',B('Export CSV','exportFile(this)','primary'))+
  '<section>'+selector()+'<div class=between>'+tag(j.released?'Released':'Provisional',j.released?'green':'yellow')+B(j.released?'Review responses':'Grade answers',"go('Grading')")+'</div>'+
  (rows.length?table(h,rows.map(row=>row.map(v=>E(v===''?'—':v)))):'<p>No participants joined this room.</p>')+
  '<p class=muted>Missing answers count as zero. Totals appear once all submitted responses have been graded.</p></section>'
@@ -357,8 +357,13 @@ function scores(j){return j.ids.map((id,i)=>{let x=j.attempts.find(y=>y.id===id)
  let final=j.policy==='separate'?b:j.policy==='higher'&&a!=null&&b!=null?Math.max(a,b):a??b
  return [id,person(id).name,a==null?'':+a.toFixed(2),b??'',final==null?'':+final.toFixed(2),done?(x.submitted?'Graded':'Expired'):x?.done?'Pending':now()>j.end?'Missed':x?'In progress':'Assigned']})}
 const headings=['ID number','Name','Original %','Make-up %','Final %','Status']
-function book(){let j=job();if(j?.code)return liveBook(j);if(!j)return title('Gradebook','Completed live quizzes and assigned make-ups will appear here.');return title('Gradebook','Original grades are preserved.',B('Export CSV','exportFile()','primary'))+'<section>'+selector()+'<div class=between>'+tag(({missing:'Replace missing only',higher:'Highest score',separate:'Separate score'})[j.policy])+status(j)+'</div>'+table(headings,scores(j).map(row=>row.map(v=>E(v===''?'—':v))))+'<p class=muted>Scores are percentages. Unreleased scores are provisional. In separate mode, Final refers to the separate make-up column.</p></section>'}
-function exportFile(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+(job().code?liveSheet(job()):[headings,...scores(job())]).map(row=>row.map(x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));a.download=(job().code?'QM-':'QM-makeup-')+selected+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function book(){let j=job();if(j?.code)return liveBook(j);if(!j)return title('Gradebook','Completed live quizzes and assigned make-ups will appear here.');return title('Gradebook','Original grades are preserved.',B('Export CSV','exportFile(this)','primary'))+'<section>'+selector()+'<div class=between>'+tag(({missing:'Replace missing only',higher:'Highest score',separate:'Separate score'})[j.policy])+status(j)+'</div>'+table(headings,scores(j).map(row=>row.map(v=>E(v===''?'—':v))))+'<p class=muted>This table shows percentages. The CSV contains raw make-up points out of '+j.max+' and leaves incomplete totals blank. In separate mode, Final is the make-up percentage.</p></section>'}
+function exportFile(button){
+ const j=job()
+ const loadRoom=j.code?()=>call('state',{code:j.code}):null
+ const file=(j.code?'QM-':'QM-makeup-')+selected+'.csv'
+ return downloadGrades(button,()=>call('desk'),loadRoom,j.id,file).catch(e=>say(e.message))
+}
 async function mine(){
  admin=false;let m=await call('mine');student=m.student;delay=m.now-Date.now();tab='Student'
  if(!demo&&query.get('join')){location.replace('live.html?join='+encodeURIComponent(query.get('join')));return}

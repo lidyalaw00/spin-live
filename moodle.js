@@ -191,3 +191,57 @@ function showStudentCode(i){
  $('issueOne').onclick=()=>change(false)
  if($('cancelOne'))$('cancelOne').onclick=()=>change(true)
 }
+
+// The room and both gradebooks use the same column order and scoring rules.
+function gradeCSV(assessment,roster){
+ const names=new Map(roster.map(s=>[s.id,s.name]))
+ const questions=assessment.qs
+ const rows=[['Student ID','Name',...questions.map((q,i)=>'Q'+(i+1)),'Total']]
+ const seen=new Set()
+ function add(id,answers){
+  const name=names.get(id)
+  if(!name||seen.has(id))throw Error('Check the roster for missing or duplicate student ID '+id+' and refresh before exporting.')
+  seen.add(id)
+  const points=questions.map((q,i)=>{
+   if(!answers)return ''
+   const answer=answers[i]
+   if(!answer)return 0
+   return answer.score??''
+  })
+  // Avoid partial totals and floating-point artifacts on fractional grades.
+  const total=points.includes('')?'':Number(points.reduce((sum,n)=>sum+n,0).toFixed(10))
+  rows.push([id,name,...points,total])
+ }
+ if(assessment.students){
+  for(const x of Object.values(assessment.students))add(x.uid||x.name,x.answers)
+ }else{
+  const attempts=new Map(assessment.attempts.map(x=>[x.id,x]))
+  for(const id of assessment.ids){
+   const attempt=attempts.get(id)
+   add(id,attempt?.done?attempt.answers:null)
+  }
+ }
+ const cell=x=>'"'+String(x).replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"'
+ return '\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n')
+}
+
+async function downloadGrades(button,loadDesk,loadRoom,jobId,filename){
+ if(button.disabled)return
+ button.disabled=true
+ button.textContent='Preparing CSV…'
+ try{
+  // Refresh roster, IDs and scores together in case another staff member graded or edited a student.
+  const [desk,room]=await Promise.all([loadDesk(),loadRoom?.()])
+  const assessment=room||desk.jobs.find(j=>j.id===jobId)
+  if(!assessment)throw Error('Assessment unavailable. Refresh the gradebook.')
+  const csv=gradeCSV(assessment,desk.roster)
+  const el=document.createElement('a')
+  el.download=filename
+  el.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
+  el.click()
+  setTimeout(()=>URL.revokeObjectURL(el.href),2000)
+ }finally{
+  button.disabled=false
+  button.textContent='Export CSV'
+ }
+}

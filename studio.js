@@ -49,8 +49,8 @@ async function setTerm(event,off=false){
 }
 async function revokeStudent(i){
  const row=data.roster[i]
- if(!confirm('Sign '+row.name+' out of all devices? They will need a new email code. Their grades and submissions will be kept.'))return
- await call('revokeStudent',{studentId:row.id});say('Student signed out on all devices')
+ if(!confirm('Sign '+row.name+' out of all devices? This also revokes any unused activation code. They will need a new code. Their grades and submissions will be kept.'))return
+ await call('revokeStudent',{studentId:row.id});await go('Roster');say('Student signed out on all devices')
 }
 function staffLogin(mode='email'){
  admin=true;tab='Login';host='';sessionStorage.removeItem('spinInstructor')
@@ -78,8 +78,8 @@ function staffLogin(mode='email'){
  }
 }
 async function enterStaff(){
- await go('Overview')
- if(data.recovery&&!data.team?.some(x=>x.role==='owner')){tab='Team';render();return}
+ await go(query.has('roster')?'Roster':'Overview')
+ if(!query.has('roster')&&data.recovery&&!data.team?.some(x=>x.role==='owner')){tab='Team';render();return}
  if(query.has('live'))location.replace('live.html?instructor'+(/^\d{6}$/.test(query.get('room'))?'&room='+query.get('room'):''))
 }
 function teamView(){
@@ -105,35 +105,41 @@ async function manageTA(i,remove){
  if(remove)return go('Team')
  $('issued').innerHTML='<p class=box>Private code for '+E(email)+' · Valid once for 1 hour. Replaces any previous unused code.<br><input readonly aria-label="One-use code" onclick="this.select()" value="'+E(result.pin)+'"></p>'
 }
-function login(teacher=false,code=false){
+function login(teacher=false,code=false,method='moodle'){
  if(teacher)return staffLogin()
- admin=teacher;tab='Login'
- root.innerHTML='<div class=login>'+brand+'<section><h1>'+(teacher?'Instructor sign in':code?'Check your email':'Student sign in')+'</h1><p class=muted>'+(teacher?'Enter your private instructor key.':code?'If '+E(loginMail)+' is on the roster, a code will arrive shortly. Valid for 10 minutes.':'Use the university email listed in Moodle.')+'</p>'+(demo?'<div class=box>Sandbox only · No email is sent.'+(code?' Your test code is <b>482316</b>.':' Choose a sample student below.')+'</div>':'')+'<form id=auth>'+(teacher?F('Instructor key','key','','password'):code?F('Six-digit code','pin'):demo?'<select class=grade id=email>'+data.roster.map(x=>option(x.email,x.name+' · '+x.email,data.jobs[0]?.ids[0]===x.id)).join('')+'</select>':F('University email','email',loginMail,'email'))+'<p></p><button class=primary>'+(teacher?'Sign in':code?'Verify code':'Send sign-in code')+'</button></form><br>'+(demo?B('Back to instructor','signout()'):code?B('Change email or resend','login()'):'<a href="'+(teacher?'./':'?instructor')+'">'+(teacher?'Student sign in':'Instructor sign in')+'</a>')+'</section></div>'
- if(portal&&!code)$('root').querySelector('a').href=courseHome+'?instructor'
- if(portal&&code&&semester?.until>Date.now()){
- const note=document.createElement('div')
- note.innerHTML='<label class=remember><input type=checkbox id=remember><span>Stay signed in until '+E(semester.date)+'<small>Only on your personal device. Use the same browser for future quizzes.</small></span></label>'
- $('pin').parentElement.after(note)
+ admin=false;tab='Login'
+ const activate=portal&&!code&&method==='moodle'
+ const choose=portal&&!code?'<div class=methods><button id=useMoodle aria-pressed="'+activate+'">Moodle code</button><button id=useEmail aria-pressed="'+!activate+'">Email code</button></div>':''
+ const note=activate?'Find your private code in the feedback for Spin access on Moodle.':code?'If '+E(loginMail)+' is on the roster, a code will arrive shortly. Valid for 10 minutes.':'Use the university email listed in Moodle.'
+ const fields=activate?'<label class=field>Student ID or university email<input id=identity required maxlength=200 autocomplete=username autocapitalize=none spellcheck=false></label><label class=field>Moodle activation code<input id=activation required maxlength=64 autocomplete=one-time-code autocapitalize=characters spellcheck=false placeholder="Paste your code"></label>':
+ code?F('Six-digit code','pin'):demo?'<select class=grade id=email>'+data.roster.map(x=>option(x.email,x.name+' · '+x.email,data.jobs[0]?.ids[0]===x.id)).join('')+'</select>':F('University email','email',loginMail,'email')
+ const remember=portal&&(activate||code)&&semester?.until>Date.now()?'<label class=remember><input type=checkbox id=remember><span>Stay signed in until '+E(semester.date)+'<small>Only on your personal device. Use the same browser for future quizzes.</small></span></label>':''
+ const info=activate?'<p class=muted>Each code works once. If you change browsers or sign out, ask a TA for a new code or use email sign-in.</p>':''
+ root.innerHTML='<div class=login>'+brand+'<section><h1>'+(code?'Check your email':'Student sign in')+'</h1>'+choose+'<p class=muted>'+note+'</p>'+(demo?'<div class=box>Sandbox only · No email is sent.'+(code?' Your test code is <b>482316</b>.':' Choose a sample student below.')+'</div>':'')+'<form id=auth>'+fields+remember+'<p id=loginError role=alert></p><button class=primary>'+(activate?'Sign in with Moodle code':code?'Verify code':'Send sign-in code')+'</button></form>'+info+'<br>'+(demo?B('Back to instructor','signout()'):code?'<button id=resend>Change email or resend</button>':'<a href="'+(portal?courseHome:'')+'?instructor">Staff sign in</a>')+'</section></div>'
+ if(choose){
+  $('useEmail').onclick=()=>{if(activate&&!busy)login(false,false,'email')}
+  $('useMoodle').onclick=()=>{if(!activate&&!busy)login()}
  }
+ if($('resend'))$('resend').onclick=()=>login(false,false,'email')
  if(code)Object.assign($('pin'),{inputMode:'numeric',autoComplete:'one-time-code',maxLength:6,pattern:'[0-9]{6}'})
- if(!demo&&!teacher&&!code)$('email').autocomplete='email'
- if(!demo&&teacher){
- const hint=document.createElement('p');hint.className='muted';hint.textContent='Checking classroom connection…';$('auth').after(hint)
- fetch(API_BASE+'/health',{cache:'no-store',signal:AbortSignal.timeout(12000)}).then(r=>r.json()).then(s=>{hint.textContent=s.ready?'Classroom connected · Email configured':'Classroom connected · Email setup pending'}).catch(()=>hint.textContent='Cannot reach the classroom. Check your connection and reload.')
+ if($('email')&&!demo)$('email').autocomplete='email'
+ $('auth').onsubmit=async e=>{
+  e.preventDefault();if(busy)return;busy=true
+  const submit=e.target.querySelector('button'),error=$('loginError')
+  error.textContent='';submit.disabled=true
+  try{
+   if(!activate&&!code){loginMail=$('email').value.trim().toLowerCase();await call('otp',{email:loginMail});login(false,true);return}
+   const remember=!!$('remember')?.checked
+   const auth=activate?await call('activate',{identity:$('identity').value.trim(),pin:$('activation').value,remember}):await call('verify',{email:loginMail,pin:$('pin').value,remember})
+   session=auth.session
+   if(!demo){
+    if(auth.remembered){sessionStorage.removeItem('spinSession');sessionStorage.spinBind=auth.bind}
+    else{sessionStorage.removeItem('spinBind');sessionStorage.spinSession=session}
+   }
+   if(activate)$('activation').value=''
+   await mine()
+  }catch(err){error.textContent=err.message}finally{busy=false;submit.disabled=false}
  }
- $('auth').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{
- if(teacher){host=$('key').value;await go('Overview');sessionStorage.spinInstructor=host}
- else if(!code){loginMail=$('email').value.trim().toLowerCase();await call('otp',{email:loginMail});login(false,true)}
- else{
- const auth=await call('verify',{email:loginMail,pin:$('pin').value,remember:!!$('remember')?.checked})
- session=auth.session
- if(!demo){
- if(auth.remembered){sessionStorage.removeItem('spinSession');sessionStorage.spinBind=auth.bind}
- else{sessionStorage.removeItem('spinBind');sessionStorage.spinSession=session}
- }
- await mine()
- }
- }finally{busy=false}}
 }
 const pending=j=>j.attempts.reduce((n,x)=>n+x.answers.filter(a=>a.score===null).length,0),job=()=>data.jobs.find(j=>j.id===selected),person=id=>data.roster.find(s=>s.id===id),status=j=>j.released?tag('Released','green'):now()<j.start?tag('Scheduled'):now()>j.end||j.attempts.filter(x=>x.done).length===j.ids.length?tag('Grading','yellow'):tag('Open','green')
 async function go(t,id=selected){
@@ -160,16 +166,16 @@ function parse(text){
  for(let i=0;i<=text.length;i++){let c=text[i]??'\n';if(c==='"'){if(quoted&&text[i+1]==='"'){s+='"';i++}else quoted=!quoted}else if(!quoted&&(c===sep||c==='\n')){line.push(s.trim());s='';if(c==='\n'){if(line.some(Boolean))out.push(line);line=[]}}else s+=c}
  if(quoted||out.length<2)throw Error('Check the CSV header, rows and quotes.')
  let h=out.shift().map(x=>x.toLowerCase().replace(/[ _-]/g,'')),col=(...a)=>h.findIndex(x=>a.includes(x))
- let id=col('idnumber','studentid','studentnumber','學號','識別號','id號碼','username','帳號','使用者名稱'),mail=col('emailaddress','email','電子郵件','電子郵件信箱','電子郵件地址'),name=col('fullname','name','姓名','全名'),first=col('firstname','名','名字'),last=col('lastname','姓','姓氏')
+ let id=col('idnumber','studentid','studentnumber','學號','編號','識別號','id號碼','username','帳號','使用者名稱'),mail=col('emailaddress','email','電子郵件','電子郵件信箱','電子郵件地址'),name=col('fullname','name','完整名稱','姓名','全名'),first=col('firstname','名','名字'),last=col('lastname','姓','姓氏')
  if(id<0||mail<0||name<0&&first<0&&last<0)throw Error('Include ID number, Email address and Full name or First name / Last name.')
  return out.map(a=>({id:a[id],email:a[mail]?.toLowerCase(),name:a[name]||[a[first],a[last]].filter(Boolean).join(' ')}))
 }
 const sample='ID number,First name,Last name,Email address\nQM019,Mei,Lin,mei@campus.example\nQM020,Andre,Chen,andre@campus.example'
 function roster(){
- const controls=termBox()+'<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section>'
- const headers=['ID','Name','University email','Devices']
- const entries=data.roster.map((x,i)=>[E(x.id),E(x.name),E(x.email),B('Sign out all','revokeStudent('+i+')')])
- return title('Course roster',data.roster.length+' students')+
+ const controls='<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section>'+termBox()
+ const headers=['ID','Name','University email',...(!demo?['Activation','']:[]),'Devices']
+ const entries=data.roster.map((x,i)=>[E(x.id),E(x.name),E(x.email),...(!demo?[codeTag(x.id),B('Manage code','showStudentCode('+i+')')]:[]),B('Sign out all','revokeStudent('+i+')')])
+ return title('Course roster',data.roster.length+' students',data.roster.length?B('Import students',"$('csv').focus()"):'')+(!demo?codePanel():'')+
  '<section><div class=between><h2>Enrolled students</h2><input type=search aria-label="Search students" placeholder="Search name or ID" oninput="searchRoster(this.value)"></div>'+
  (entries.length?table(headers,entries):'<p class=muted>No students enrolled yet.</p>')+
  '<p id=noMatches class=muted hidden>No matching students.</p></section>'+controls

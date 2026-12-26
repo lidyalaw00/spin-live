@@ -83,19 +83,19 @@ async function enterStaff(){
  if(query.has('live'))location.replace('live.html?instructor'+(/^\d{6}$/.test(query.get('room'))?'&room='+query.get('room'):''))
 }
 function teamView(){
- if(data.role==='ta')return title('Teaching team','Each staff member signs in separately.')+
- '<section><h2>Instructor</h2><p>The instructor manages enrollment, semester sign-in, make-up assignments, grade release and staff access.</p></section>'+
- '<section><h2>Teaching assistants</h2><p>You can edit the shared question bank, run quizzes, review responses and grade student work.</p><a class="primary startclass" href="live.html?instructor">Open live classroom</a></section>'
  const owner=data.team.find(t=>t.role==='owner'),tas=data.team.filter(t=>t.role==='ta')
+ if(data.role!=='owner')return title('Teaching team','Only the instructor can change staff access.')+
+ '<section><h2>Instructor</h2><p>'+E(owner?.email||'Instructor email not set')+'</p></section>'+
+ '<section><h2>Teaching assistants</h2><p>You have full access to course tools, including student sign-in, make-ups and grade release.</p>'+tas.map(t=>'<div class=line>'+E(t.email)+'</div>').join('')+'</section>'
  return title('Teaching team','Each staff member signs in separately.')+
  '<section><h2>Instructor email</h2>'+(data.recovery?'<p>Save your email once. Next time, choose Send sign-in code. If you use the Resend test sender, use your Resend account email.</p><form onsubmit="saveMember(event,true)">'+F('Your sign-in email','ownerEmail',owner?.email,'email')+'<p></p><button class=primary>Save instructor email</button></form>':E(owner?.email)+'<p class=muted>Sign in with the instructor key to change this address.</p>')+
- '</section><section><h2>Teaching assistants</h2><p>TAs can run live quizzes, view results and grade answers. Only you can manage the roster, assign make-ups, release grades and change team access.</p><form onsubmit="saveMember(event,false)">'+F('TA email','taEmail','','email')+'<p></p><button class=primary>Add TA</button></form><p>Share the staff sign-in page with your TAs. If email delivery is limited, generate a one-use code and share it privately.</p><a href="./?instructor">'+E(location.origin+location.pathname+'?instructor')+'</a><div id=issued></div>'+
+ '</section><section><h2>Teaching assistants</h2><p>TAs have full access to course tools, including the roster, student sign-in, make-ups and grade release. Only you can change staff access.</p><form onsubmit="saveMember(event,false)">'+F('TA email','taEmail','','email')+'<p></p><button class=primary>Add TA</button></form><p>Share the staff sign-in page with your TAs. If email delivery is limited, generate a one-use code and share it privately.</p><a href="./?instructor">'+E(location.origin+location.pathname+'?instructor')+'</a><div id=issued></div>'+
  tas.map((t,i)=>'<div class="between line"><b>'+E(t.email)+'</b><div class=row>'+B('Get one-use code','manageTA('+i+',false)')+B('Remove','manageTA('+i+',true)')+'</div></div>').join('')+'</section>'
 }
 async function saveMember(e,owner){
  e.preventDefault()
  let email=$(owner?'ownerEmail':'taEmail').value.trim().toLowerCase()
- if(!confirm((owner?'Allow full instructor access for ':'Give TA access to ')+email+'?'))return
+ if(!confirm((owner?'Allow full instructor access for ':'Give full course access as a TA to ')+email+'?'))return
  await call(owner?'ownerEmail':'addTA',{email});await go('Team');say(owner?'Email saved. Use email sign-in next time.':'TA added. No email invitation was sent.')
 }
 async function manageTA(i,remove){
@@ -152,9 +152,8 @@ function table(h,rs){return '<div class=scroll><table><thead><tr>'+h.map(s=>'<th
 function makeupList(){return '<section class=assessmentList><h2>Make-up quizzes · 補考</h2>'+(data.jobs.length?table(['Assessment','Status','Finished','Due',''],data.jobs.map(j=>[E(j.title),status(j),j.attempts.filter(x=>x.done).length+' / '+j.ids.length,date(j.end),B('Review',"go('Grading','"+j.id+"')")])):'No make-ups assigned yet.')+'</section>'}
 function overview(){
  let n=data.jobs.reduce((s,j)=>s+pending(j),0)
- const assistant=data.role==='ta'
- const setup=data.roster.length?'':'<section><h2>Set up your class</h2><p>'+(assistant?'The instructor can import the Moodle roster. You can prepare questions now.':'Import your Moodle student list to let students join quizzes.')+'</p>'+B(assistant?'View roster':'Import Moodle roster',"go('Roster')")+'</section>'
- return title('Class dashboard','Quantum Mechanics · '+data.roster.length+' students','<div class=row>'+B(assistant?'View make-ups 補考':'Assign make-up 補考',"go('Make-ups')",demo?'primary':'')+(demo?'':'<a class="primary startclass" href="live.html?instructor">Start live quiz</a>')+'</div>')+'<div class=grid>'+[['Students',data.roster.length,'♙','Roster'],['Make-ups',data.jobs.length,'◷','Make-ups'],['To grade',n,'✓','Grading']].map(([s,num,i,t])=>'<div class=card><span class=tile>'+i+'</span><small>'+s+'</small><div class=stat>'+num+'</div>'+B(t==='Grading'?'Review':'View',"go('"+t+"')",'link')+'</div>').join('')+'</div>'+setup+makeupList()+'<section><h2>Short answers awaiting review</h2>'+(n?data.jobs.map(j=>j.qs.map((q,i)=>{let a=j.attempts.filter(x=>x.answers[i]?.score===null);return a.length?'<div class="between line"><div class=grow><small>'+E(j.title)+' · '+a.length+(a.length===1?' response':' responses')+'</small><div>'+E(q.title)+'</div></div>'+B('Grade groups',"selected='"+j.id+"';qi="+i+";tab='Grading';render()")+'</div>':''}).join('')).join(''):'No pending answers.')+'</section>'
+ const setup=data.roster.length?'':'<section><h2>Set up your class</h2><p>Import your Moodle student list to let students join quizzes.</p>'+B('Import Moodle roster',"go('Roster')")+'</section>'
+ return title('Class dashboard','Quantum Mechanics · '+data.roster.length+' students','<div class=row>'+B('Assign make-up 補考',"go('Make-ups')",demo?'primary':'')+(demo?'':'<a class="primary startclass" href="live.html?instructor">Start live quiz</a>')+'</div>')+'<div class=grid>'+[['Students',data.roster.length,'♙','Roster'],['Make-ups',data.jobs.length,'◷','Make-ups'],['To grade',n,'✓','Grading']].map(([s,num,i,t])=>'<div class=card><span class=tile>'+i+'</span><small>'+s+'</small><div class=stat>'+num+'</div>'+B(t==='Grading'?'Review':'View',"go('"+t+"')",'link')+'</div>').join('')+'</div>'+setup+makeupList()+'<section><h2>Short answers awaiting review</h2>'+(n?data.jobs.map(j=>j.qs.map((q,i)=>{let a=j.attempts.filter(x=>x.answers[i]?.score===null);return a.length?'<div class="between line"><div class=grow><small>'+E(j.title)+' · '+a.length+(a.length===1?' response':' responses')+'</small><div>'+E(q.title)+'</div></div>'+B('Grade groups',"selected='"+j.id+"';qi="+i+";tab='Grading';render()")+'</div>':''}).join('')).join(''):'No pending answers.')+'</section>'
 }
 function parse(text){
  let sep=[',',';','\t'].sort((a,b)=>text.split('\n')[0].split(b).length-text.split('\n')[0].split(a).length)[0],out=[],line=[],s='',quoted=false
@@ -167,11 +166,10 @@ function parse(text){
 }
 const sample='ID number,First name,Last name,Email address\nQM019,Mei,Lin,mei@campus.example\nQM020,Andre,Chen,andre@campus.example'
 function roster(){
- const ta=data.role==='ta'
- const controls=ta?'':termBox()+'<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section>'
- const headers=ta?['ID','Name']:['ID','Name','University email','Devices']
- const entries=data.roster.map((x,i)=>[E(x.id),E(x.name),...(ta?[]:[E(x.email),B('Sign out all','revokeStudent('+i+')')])])
- return title('Course roster',data.roster.length+' students'+(ta?' · Read only':''))+
+ const controls=termBox()+'<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section>'
+ const headers=['ID','Name','University email','Devices']
+ const entries=data.roster.map((x,i)=>[E(x.id),E(x.name),E(x.email),B('Sign out all','revokeStudent('+i+')')])
+ return title('Course roster',data.roster.length+' students')+
  '<section><div class=between><h2>Enrolled students</h2><input type=search aria-label="Search students" placeholder="Search name or ID" oninput="searchRoster(this.value)"></div>'+
  (entries.length?table(headers,entries):'<p class=muted>No students enrolled yet.</p>')+
  '<p id=noMatches class=muted hidden>No matching students.</p></section>'+controls
@@ -186,7 +184,6 @@ function previewRows(){rows=[];$('preview').innerHTML='';try{rows=parse($('csv')
 async function commitRows(){if(!rows.length)return;await call('import',{rows});await go('Roster');say('Roster updated')}
 function makeups(){
  const heading=title('Make-ups · 補考','Review assignments and student progress.')
- if(data.role==='ta')return heading+makeupList()+'<section><h2>Assign make-up</h2><p class=muted>The instructor assigns make-ups. Use Review to grade submitted answers.</p></section>'
  return heading+makeupList()+'<form onsubmit="event.preventDefault();assign()"><section><h2>Assign make-up</h2><p class=muted>One timed attempt per selected student. Times use your browser’s time zone.</p>'+F('Quiz title','title','QM · Make-up '+(data.jobs.length+1))+'<div class="grid fields">'+F('Opens','start',dt(now()),'datetime-local')+F('Closes','end',dt(now()+86400000),'datetime-local')+F('Minutes','minutes',15,'number')+'</div><label class=field>Source<select id=source onchange="pool()">'+option('','Shared question bank')+data.live.map(l=>option(l.code,'Released live quiz #'+l.code)).join('')+'</select></label><label class=field>Grade policy<select id=policy><option value=missing>Replace missing score only</option><option value=higher>Keep higher percentage</option><option value=separate>Separate make-up score</option></select></label><p class=muted>Original scores come from a selected live quiz. Standalone make-ups have no original score.</p></section><section><h2>Eligible students</h2><input placeholder="Search name or ID" oninput="filterPeople(this.value)"><div style="max-height:250px;overflow:auto">'+data.roster.map((x,i)=>'<label class="row line person"><input type=checkbox name=people value="'+i+'">'+E(x.name)+' <small>'+E(x.id)+'</small></label>').join('')+'</div></section><section><h2>Questions</h2><p class=muted>Selected questions are copied when you assign this make-up.</p><div id=pool>'+items(data.bank)+'</div></section><button class=primary>Assign selected students</button></form>'
 }
 function filterPeople(v){document.querySelectorAll('.person').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(v.toLowerCase())?'flex':'none')}
@@ -214,7 +211,7 @@ function grading(){
  if(a.score===null&&q.type==='short'){if(!map.has(a.value))map.set(a.value,[]);map.get(a.value).push(x)}
  else groups.push([x])}
  groups=[...map.values(),...groups]
- return title('Grade answers',pending(j)+' awaiting review across all questions',j.released?tag('Released','green'):data.role==='ta'?tag('Instructor releases grades'):B('Release grades','release()','primary'))+'<section>'+selector()+'<label class=field>Question<select onchange="qi=+this.value;render()">'+j.qs.map((x,i)=>option(i,'Q'+(i+1)+' · '+x.title,i===qi)).join('')+'</select></label><h2>'+E(q.title)+'</h2><div class=box><b>Grading guide · '+q.points+' pts</b><br>'+E(q.why)+'</div><p class=muted>Matching pending text is grouped exactly. Uncheck anyone who needs separate feedback.</p></section>'+groups.map((g,i)=>{
+ return title('Grade answers',pending(j)+' awaiting review across all questions',j.released?tag('Released','green'):B('Release grades','release()','primary'))+'<section>'+selector()+'<label class=field>Question<select onchange="qi=+this.value;render()">'+j.qs.map((x,i)=>option(i,'Q'+(i+1)+' · '+x.title,i===qi)).join('')+'</select></label><h2>'+E(q.title)+'</h2><div class=box><b>Grading guide · '+q.points+' pts</b><br>'+E(q.why)+'</div><p class=muted>Matching pending text is grouped exactly. Uncheck anyone who needs separate feedback.</p></section>'+groups.map((g,i)=>{
  let a=g[0].answers[qi];return '<section><div class=between><b>'+g.length+' response'+(g.length===1?'':'s')+'</b>'+tag(a.score===null?'Pending':a.score+' / '+q.points,a.score===null?'yellow':'green')+'</div><div class=answer>'+E(a.value||'Blank')+'</div><div class=row>'+g.map((x,n)=>'<label class=pill>'+(!j.released?'<input type=checkbox checked name=g'+i+' value='+n+'> ':'')+E(person(x.id).name)+' · '+E(x.id)+'</label>').join('')+'</div><p></p>'+(j.released?E(a.comment):'<div class=row><input type=number aria-label="Points" min=0 max='+q.points+' step=any id=score'+i+' value="'+E(a.score)+'" placeholder="Pts"> / '+q.points+'<input class=grow id=comment'+i+' placeholder="Feedback" value="'+E(a.comment)+'">'+B(g.length>1?'Apply to selected':'Save grade','mark('+i+')','primary')+'</div>')+'</section>'}).join('')+(!groups.length?'<p>No answers submitted yet.</p>':'')
 }
 async function mark(i){

@@ -58,3 +58,22 @@
 @media(max-width:480px){.staff .roomActions button,.staff .roomActions button.link{font-size:13px;padding:6px}.staff .roomActions{gap:3px}.staff #roomDialog{padding:16px}.staff .dialogActions{bottom:-16px}.staff .roomInfo{min-width:100%}.staff .topic .row.line{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:7px}.staff .topic .row input{margin-top:4px}.staff .topic .row .link{padding:0 3px}.staff .field input{min-width:0}.staff .line{gap:7px}.staff header .tag{white-space:normal}}
 @media(max-width:850px){.staff aside{overscroll-behavior-inline:contain}.staff .roomActions{justify-content:flex-start}.staff .roomActions button{min-height:38px}}
 @media(max-width:365px){.staff .roomActions button.link{padding:5px 3px}.staff .roomActions{gap:1px}.staff .roomActions button{font-size:12px}.staff .roomActions button.link{font-size:12px}}
+.staff #list .sectionTools{padding:8px 12px;gap:3px 8px;background:#fafaff}
+.staff #list .bankRow{display:flex;align-items:flex-start;gap:11px;padding:14px 13px 8px;border-top:1px solid #e9ebf3;transition:background .2s}
+.staff #list .bankRow>input{margin:2px 0 0;flex:none}
+.staff #list .bankRow.justSaved{background:#e1f6ee}
+.staff #list .bankRow .question>div:first-of-type{margin:4px 0}
+.staff #list .bankRow .tag{font-size:12px;padding:2px 8px}
+.staff #list .bankTools{gap:0 14px}
+.staff #list .bankTools button{font-size:13px;padding:6px 0}
+.staff #list .bankTools button:hover{text-decoration:underline;background:none}
+.staff #bankChange .bankSubject{padding:12px 14px;border-radius:10px;background:#f3f3fe;margin:12px 0;max-height:150px;overflow:auto;overflow-wrap:anywhere}
+.staff #bankChange .bankSubject b{color:#513ac3}
+.staff #bankChange select{width:100%;font-size:16px;padding:10px;font-weight:400}
+.staff #bankChange .warning{color:#932136}
+.staff #bankChange{padding:6px;overflow-wrap:anywhere}
+.staff #bankChange .between{margin-top:16px}
+.staff #bankChange button{max-width:100%;white-space:normal}
+.staff #bankChange #issue{margin-top:12px}
+@media(max-width:600px){.staff #list .bankTools{gap:0 11px}.staff #list .bankTools button{padding:9px 0}.staff #list .bankRow{gap:7px;padding:11px 9px 5px}.staff #list .sectionTools{padding:6px 9px}}
+.staff #app.legacyBank #list .bankTools button:not(:first-child){display:none}

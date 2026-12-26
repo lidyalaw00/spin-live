@@ -101,6 +101,11 @@ function roomTitle(text,optional=false){
  check(typeof text==='string'&&text.trim().length<=100&&(optional||text.trim().length),'Enter a room name of up to 100 characters.')
  return text.trim()
 }
+function finishedSummary(r,people){
+ const pending=r.qs.map(()=>0)
+ for(const x of people)for(const [index,answer] of Object.entries(x.answers))if(answer.score===null)pending[index]++
+ return {code:r.code,roomName:r.roomName||'Room '+r.code,phase:r.phase,pending,created:r.created||0}
+}
 function roomInfo(r){
  return {...summary(r),roomName:r.roomName||'Room '+r.code,rev:r.rev||0,created:r.created||0}
 }
@@ -175,6 +180,10 @@ function api(b,rooms,secret,urls,save,remove,retired){
  check(r.phase==='ended'&&Number.isInteger(b.i)&&r.qs[b.i]?.type==='short'&&Number.isFinite(b.score)&&b.score>=0&&b.score<=r.qs[b.i].points&&typeof b.comment==='string'&&b.comment.length<=1000)
  let group=Object.keys(r.students).filter(k=>{let a=r.students[k].answers[b.i];return a&&a.value===b.value&&a.score===null})
  check(group.length===b.count&&group.length,'Group changed. Refresh.')
+ if(b.members!==undefined){
+  check(Array.isArray(b.members)&&b.members.length&&new Set(b.members).size===b.members.length&&b.members.every(k=>group.includes(k)),'Check selected responses.')
+  group=b.members
+ }
  for(let k of group){Object.assign(r.students[k].answers[b.i],{score:b.score,comment:b.comment,reviewed:true});save(r,k)}
  return {}
  }else if(op==='grade'){
@@ -200,16 +209,80 @@ const secret='demo',url='https://example.invalid/'
 const randomInt=(lo,hi)=>hi===undefined?Math.floor(Math.random()*lo):lo+Math.floor(Math.random()*(hi-lo))
 const token=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('')
 function persist(){sessionStorage.setItem(cacheKey,JSON.stringify(store))}
+// One revision check covers the entire selection, including the destination order.
+function organizeBank(questions,version,b,role,token){
+ const fail=message=>{throw Error(message)}
+ if(b.version!==version)fail('The question bank changed. Close this window, refresh the bank and try again.')
+ const groups=new Map(),saved=[],removed=[],now=Date.now()
+ for(const q of questions){
+  if(!groups.has(q.section))groups.set(q.section,[])
+  groups.get(q.section).push(q)
+ }
+ const destination=()=>{
+  const value=typeof b.to==='string'?b.to.trim():''
+  if(!value||value.length>70)fail('Enter a section name of up to 70 characters.')
+  return value
+ }
+ function update(q,section,copy=false){
+  const item={...q,section,rev:copy?1:q.rev+1,updated:now,editor:role}
+  if(copy){item.qid=token();item.duplicate=true}
+  if(new TextEncoder().encode(JSON.stringify(item)).length>65000)fail('This question is too large. Shorten the prompt or section name.')
+  saved.push(item.qid)
+  return item
+ }
+ if(['renameSection','transferSection','deleteSection'].includes(b.action)){
+  const group=groups.get(b.section)
+  if(!group||group.length!==b.count)fail('The section changed. Refresh the question bank.')
+  if(b.action==='deleteSection'){
+   if(b.confirm!==b.section)fail('Confirm the section name before deleting its questions.')
+   removed.push(...group.map(q=>q.qid))
+   groups.delete(b.section)
+  }else{
+   const to=destination()
+   if(to===b.section)fail('Choose a different section name.')
+   const entries=group.map(q=>update(q,to))
+   if(b.action==='renameSection'){
+    if(groups.has(to))fail('That section already exists. Use Delete section and move its questions to merge them.')
+    groups.set(b.section,entries)
+   }else{
+    groups.delete(b.section)
+    groups.set(to,[...(groups.get(to)||[]),...entries])
+   }
+  }
+ }else{
+  const q=questions.find(item=>item.qid===b.qid)
+  if(!q||q.rev!==b.rev)fail('This question changed. Refresh the bank and try again.')
+  const source=groups.get(q.section),index=source.indexOf(q)
+  if(b.action==='deleteQuestion'){
+   source.splice(index,1)
+   removed.push(q.qid)
+  }else if(b.action==='moveQuestion'||b.action==='duplicateQuestion'){
+   const to=destination(),copy=b.action==='duplicateQuestion'
+   if(!copy)source.splice(index,1)
+   const target=groups.get(to)||[]
+   if(!Number.isInteger(b.position)||b.position<0||b.position>target.length)fail('Choose a valid position.')
+   target.splice(b.position,0,update(q,to,copy))
+   groups.set(to,target)
+  }else fail('Unknown question bank action.')
+ }
+ return {questions:[...groups.values()].flat(),version:version+1,saved,removed}
+}
 function liveCall(body){
  const b=structuredClone(body),rooms=store.rooms
  const run=body=>api({...body,host:secret},rooms,secret,[url],()=>{},code=>{delete rooms[code];store.retired.push(code)},new Set(store.retired))
  const bank={questions:store.questions,version:store.version}
  if(b.op==='bankRead')return structuredClone(bank)
+ if(b.op==='bankManage'){
+  const result=organizeBank(store.questions,store.version,b,'owner',token)
+  store.questions=result.questions;store.version=result.version
+  persist();return structuredClone(result)
+ }
  if(b.op==='bankSave'){
   validate(b.question)
   const old=store.questions.find(q=>q.qid===b.qid)
   const q={...b.question,qid:old?.qid||token(),rev:(old?.rev||0)+1,updated:Date.now(),editor:'owner'}
-  if(old)Object.assign(old,q);else store.questions.push(q)
+  if(b.qid&&(!old||old.rev!==b.rev))throw Error('This question changed on another device. Reload the latest version.')
+  if(old)store.questions[store.questions.indexOf(old)]=q;else store.questions.push(q)
   store.version++;persist()
   return structuredClone({questions:store.questions,version:store.version,saved:[q.qid]})
  }
@@ -246,11 +319,13 @@ store=JSON.parse(sessionStorage.getItem(cacheKey)||'null')
 if(!store)reset()
 window.demoLive=liveCall
 window.demoCall=(b,admin,user)=>{
+ if(admin&&['state','grade','batch','control'].includes(b.op))return liveCall(b)
  if(b.op==='otp')return {}
  if(b.op==='verify'){let x=store.roster.find(s=>s.email===b.email);if(!x||b.pin!=='482316')throw Error('Enter the six-digit sandbox code.');return {session:x.id}}
  if(b.op==='assign'&&b.refs)b.items=b.refs.map(ref=>store.questions.findIndex(q=>q.qid===ref.qid))
  const live=Object.values(store.rooms).filter(r=>r.phase==='released').map(r=>({roomName:r.roomName,code:r.code,qs:r.qs,scores:Object.values(r.students).map(x=>({id:x.uid,pct:Object.values(x.answers).reduce((t,a)=>t+a.score,0)*100/summary(r).total}))}))
  const val=course(b,demoDB,admin,user,Date.now(),store.questions,live)
+ if(b.op==='desk')val.finished=Object.values(store.rooms).filter(r=>['ended','released'].includes(r.phase)).map(r=>finishedSummary(r,Object.values(r.students))).sort((a,b)=>b.created-a.created)
  persist()
  return structuredClone(val)
 }

@@ -11,7 +11,7 @@ const phaseLabel={lobby:'Lobby',open:'Live',closed:'Paused',ended:'Grading',rele
 function mountStaff(){
  const css=document.createElement('link')
  css.onload=()=>document.querySelector('aside .active')?.scrollIntoView?.({block:'nearest',inline:'nearest'})
- css.rel='stylesheet';css.href='staff.css?v=6.4';document.head.append(css)
+ css.rel='stylesheet';css.href='staff.css?v=6.5';document.head.append(css)
  document.body.classList.add('staff')
  const items=['Overview','Roster','Make-ups','Grading','Gradebook',...isDemo?[]:['Team']]
  const shell=document.createElement('div')
@@ -58,12 +58,13 @@ function listRooms(){
  '<p class=muted>'+(term?'No rooms match this search.':'No rooms yet. Select questions below and create your first room.')+'</p>'
 }
 function liveDashboard(){
+ app.classList.toggle("legacyBank",!isDemo&&!config.bankManagement)
  setRole(config.role)
  app.innerHTML='<div class=between><div><h1>Live &amp; question bank</h1><div class=muted>'+(isDemo?'Practice with sample students. Changes stay in this tab.':'Manage rooms and prepare your next quiz.')+'</div></div>'+
  btn('New room',"$('roomName').focus()",'primary')+'</div>'+
  '<section><div class=between><h2>Rooms &amp; gradebooks</h2><input type=search id=roomSearch aria-label="Find room" placeholder="Search name or code" oninput="listRooms()"></div><div id=rooms></div></section>'+
  '<div class=builder><section><div class=between><h2>'+(isDemo?'Sample':'Shared')+' question bank</h2>'+btn('+ Add question','edit(-1)','link')+'</div>'+
- '<div class=between><small id=sync>'+(isDemo?'Demo · Saved in this tab':'Shared · Up to date')+'</small>'+btn('Refresh','refreshBank(true)','link')+'</div><div id=legacy></div><div id=review role=status></div><div class=between><small id=summary></small><div class=row>'+btn('First 3 only','questions.forEach((q,i)=>q.off=i>2);list()','link')+btn('Select all / none','selectAll()','link')+'</div></div><div id=list></div></section>'+
+ '<div class=between><small id=sync role=status>'+(isDemo?'Demo · Saved in this tab':'Shared · Up to date')+'</small>'+btn('Refresh','refreshBank(true)','link')+'</div><div id=legacy></div><div id=review role=status></div><div class=between><small id=summary></small><div class=row>'+btn('Select all / none','selectAll()','link')+'</div></div><div id=list></div></section>'+
  '<section class=settings><h2>New room</h2>'+settingsFields()+'<p id=selection class=muted></p>'+btn('Create live room','createRoom()','primary')+'</section></div>'
  listRooms()
 }
@@ -74,7 +75,7 @@ function renderDraft(){
  btn('Edit','edit('+i+',true)','link')+btn('Remove','draftRoom.splice('+i+',1);renderDraft()','link danger')+'</div></div>').join('')||'<p>Select a question from the bank.</p>'
 }
 function moveQ(i,d){draftRoom.splice(i+d,0,draftRoom.splice(i,1)[0]);renderDraft()}
-function addRoomQ(){draftRoom.push(structuredClone(bankChoices[+$('moreQ').value]));renderDraft()}
+function addRoomQ(){if(!bankChoices.length)return;draftRoom.push(structuredClone(bankChoices[+$('moreQ').value]));renderDraft()}
 async function manageRoom(c,op){
  if(busy||roomModal.open)return
  busy=true
@@ -98,7 +99,10 @@ async function manageRoom(c,op){
  }else body=field('Room name','eroomName',x.roomName)
  roomModal.innerHTML='<div class=between><h2>'+h+'</h2><span class=tag>#'+c+'</span></div>'+body+'<p id=roomIssue role=alert></p><div class="between dialogActions"><button onclick="roomModal.close()">Cancel</button><button id=roomSave class="'+(remove?'destructive':'primary')+'">'+label+'</button></div>'
  if($('eroomName')){$('eroomName').maxLength=100;$('eroomName').required=true}
- if(modify)renderDraft()
+ if(modify){
+  if(!bankChoices.length)roomModal.querySelector('.addRoomQ').innerHTML='<p class=muted>No questions in the bank. Existing room questions can still be edited.</p>'
+  renderDraft()
+ }
  roomModal.showModal()
  if(!remove)$('eroomName').select()
  $('roomSave').onclick=async()=>{
@@ -178,8 +182,11 @@ function applyBank(v,expand){
  if(v.questions){
  const old=new Map(questions.map(q=>[q.qid,q]))
  const changed=v.questions.filter(q=>old.has(q.qid)&&q.rev!==old.get(q.qid).rev&&!old.get(q.qid).off&&!v.saved?.includes(q.qid))
- questions=v.questions.map(q=>({...q,off:old.has(q.qid)?!!old.get(q.qid).off:!v.saved?.includes(q.qid)}))
- bankVersion=v.version;list(expand);showLegacy()
+ questions=v.questions.map(q=>({...q,off:old.has(q.qid)?!!old.get(q.qid).off:!!q.duplicate||!v.saved?.includes(q.qid)}))
+ const remaining=new Set(questions.map(q=>q.qid))
+ const removed=[...old.values()].filter(q=>!q.off&&!remaining.has(q.qid)&&!v.removed?.includes(q.qid))
+ if(removed.length)$('review').textContent='Removed by another staff member. Check your selection before starting.'
+ bankVersion=v.version;renderBank(expand);showLegacy()
  if(changed.length)$('review').textContent='Updated by another staff member. Review before starting: '+changed.map(q=>q.title).join(' · ')
  }
  $('sync').textContent=isDemo?'Demo · Saved in this tab':'Shared · Up to date'
@@ -194,7 +201,7 @@ async function refreshBank(manual=false){
 }
 async function openLatest(qid){
  if(!confirm('Discard your unsaved changes and load the shared version?'))return
- try{applyBank(await api('bankRead'));modal.close();edit(questions.findIndex(x=>x.qid===qid))}
+ try{applyBank(await api('bankRead'));modal.close();const index=questions.findIndex(x=>x.qid===qid);if(index<0){$('review').textContent='That question was deleted.';return}edit(index)}
  catch(e){$('issue').textContent=e.message}
 }
 async function setup(){
@@ -204,12 +211,12 @@ async function setup(){
  templates=config.templates||[]
  legacy=legacy.map(q=>({...q,section:q.section||templates.find(t=>t.title===q.title)?.section||'Other questions'}))
  liveDashboard()
- list();showLegacy()
+ renderBank();showLegacy()
  setInterval(()=>refreshBank(),30000)
  window.addEventListener('focus',()=>refreshBank())
  document.addEventListener('visibilitychange',()=>refreshBank())
 }
-function selectAll(){let clear=questions.every(q=>!q.off);questions.forEach(q=>q.off=clear);list()}
+function selectAll(){let clear=questions.every(q=>!q.off);questions.forEach(q=>q.off=clear);renderBank()}
 function topicMap(){
  let groups=new Map()
  questions.forEach((q,i)=>{const name=q.section||'Other questions';if(!groups.has(name))groups.set(name,[]);groups.get(name).push(i)})
@@ -217,20 +224,103 @@ function topicMap(){
 }
 function chooseSection(n){
  const ids=topicMap()[n][1],clear=ids.every(i=>!questions[i].off)
- ids.forEach(i=>questions[i].off=clear);list()
+ ids.forEach(i=>questions[i].off=clear);renderBank()
 }
-function list(expand){
+function renderBank(expand){
 
  const a=questions.filter(q=>!q.off)
+ const create=document.querySelector('.settings button.primary');if(create)create.disabled=!a.length
  if($('selection'))$('selection').textContent=a.length+' selected · '+a.reduce((n,q)=>n+q.points,0)+' pts'
  $('summary').textContent=a.length+' of '+questions.length+' selected · '+a.reduce((s,q)=>s+q.points,0)+' pts'
  let before=[...$('list').querySelectorAll('details')],open=new Set(before.filter(d=>d.open).map(d=>d.dataset.name))
  if(expand)open.add(expand)
  $('list').innerHTML=topicMap().map(([name,ids],n)=>{
  const count=ids.filter(i=>!questions[i].off).length
- return '<details class=topic data-name="'+E(name)+'" '+(open.has(name)||!before.length&&!n?'open':'')+'><summary>'+E(name)+' <small>'+count+' / '+ids.length+'</small></summary><div class=spread><small>'+ids.reduce((s,i)=>s+(questions[i].off?0:questions[i].points),0)+' pts selected</small>'+btn(count===ids.length?'Clear section':'Select section','chooseSection('+n+')','link')+'</div>'+
- ids.map(i=>{let q=questions[i];return '<div class="row line"><input type=checkbox aria-label="Include question '+(i+1)+'" '+(q.off?'':'checked')+' onchange="questions['+i+'].off=!this.checked;list()"><div class=question><b>'+types[q.type]+' · '+q.points+' pts</b><div>'+E(q.title)+'</div>'+(q.updated?'<small>Edited by '+(q.editor==='ta'?'TA':'instructor')+' · '+E(new Date(q.updated).toLocaleString())+'</small>':'')+'</div>'+btn('Edit','edit('+i+')','link')+'</div>'}).join('')+'</details>'
- }).join('')
+ return '<details class=topic data-name="'+E(name)+'" '+(open.has(name)||!before.length&&!n?'open':'')+'><summary>'+E(name)+' <small>'+count+' / '+ids.length+'</small></summary>'+
+ '<div class="between sectionTools"><small>'+ids.reduce((s,i)=>s+(questions[i].off?0:questions[i].points),0)+' pts selected</small><div class="row bankTools">'+btn(count===ids.length?'Clear section':'Select section','chooseSection('+n+')','link')+
+ btn('Rename',"bankDialog('renameSection',"+n+")",'link')+btn('Delete section',"bankDialog('deleteSection',"+n+")",'link danger')+'</div></div>'+
+ ids.map(questionRow).join('')+'</details>'
+ }).join('')||'<p class=box>Your bank is empty. Choose <b>+ Add question</b> and enter a section name to get started.</p>'
+}
+function bankDialog(action,index){
+ if(busy||modal.open)return
+ const isSection=action.endsWith('Section'),duplicate=action==='duplicateQuestion'
+ const [section,ids]=isSection?topicMap()[index]:[questions[index].section,[index]]
+ const q=questions[ids[0]],count=ids.length,version=bankVersion
+ const amount=count+' question'+(count===1?'':'s')
+ const title={renameSection:'Rename section',deleteSection:'Delete section',moveQuestion:'Move question',duplicateQuestion:'Duplicate question',deleteQuestion:'Delete question'}[action]
+ const names=topicMap().map(([name])=>name).filter(name=>!isSection||name!==section)
+ const options=names.map((name,i)=>'<option value="'+i+'" '+(name===section?'selected':'')+'>'+E(name)+'</option>').join('')
+ const destination='<label class=field>Destination section<select id=bankDestination>'+options+'<option value=new>+ New section</option></select></label>'+
+  '<label class=field id=newSectionLabel>New section name<input id=newSection maxlength=70 placeholder="Section name"></label>'
+ const unaffected='<p class=muted>Existing live rooms, make-ups and grades stay unchanged.</p>'
+ let body=''
+ if(action==='renameSection')body='<label class=field>Section name<input id=sectionName maxlength=70 required value="'+E(section)+'"></label><p>'+amount+' will move under this name.</p>'
+ if(action==='deleteSection')body='<label class=field>What happens to the questions?<select id=sectionPolicy><option value=keep>Keep and move all questions</option><option value=remove>Delete all questions in this section</option></select></label>'+
+  '<div id=keepQuestions>'+destination+'</div><div id=dropQuestions hidden><p class=warning>This will permanently delete '+amount+' from the bank.</p><label class=field>Type <b>'+E(section)+'</b> to confirm<input autocomplete=off id=confirmSection></label></div>'+unaffected
+ if(action==='deleteQuestion')body='<p class=warning>This permanently removes this question from the bank.</p>'+unaffected
+ if(duplicate||action==='moveQuestion')body=destination+'<label class=field>Position<select id=bankPosition></select></label><p class=muted id=bankNote></p>'
+ modal.innerHTML='<form id=bankChange><h2>'+title+'</h2><div class=bankSubject><b>'+E(section)+'</b><div>'+(isSection?amount:E(q.title))+'</div></div>'+body+'<p id=issue role=alert></p><div class=between><button type=button onclick="modal.close()">Cancel</button><button id=confirmChange class=primary>'+title+'</button></div></form>'
+ const form=$('bankChange'),save=$('confirmChange')
+ const deleting=()=>action==='deleteSection'&&$('sectionPolicy').value==='remove'
+ const target=()=>$('bankDestination').value==='new'?$('newSection').value.trim():names[+$('bankDestination').value]
+ function update(){
+  const drop=deleting()
+  if(action==='deleteSection'){
+   $('keepQuestions').hidden=drop;$('dropQuestions').hidden=!drop
+   save.textContent=drop?'Delete section and questions':'Move and delete section'
+  }
+  save.className=drop||action==='deleteQuestion'?'destructive':'primary'
+  if(!$('bankDestination'))return
+  const create=$('bankDestination').value==='new'
+  $('newSectionLabel').hidden=!create
+  $('newSection').required=create&&!drop
+  if(!$('bankPosition'))return
+  const group=questions.filter(x=>x.section===target()&&(duplicate||x.qid!==q.qid))
+  const original=questions.filter(x=>x.section===section)
+  const position=target()===section?original.indexOf(q)+(duplicate?1:0):group.length
+  $('bankPosition').innerHTML=[...group,null].map((x,i)=>'<option value='+i+' '+(i===position?'selected':'')+'>'+(i+1)+' · '+(x?'Before '+E(x.title.slice(0,55)):'End of section')+'</option>').join('')
+  $('bankNote').textContent=duplicate?'The new copy is independent and starts unchecked. Edit it to change the prompt, points or answers.':original.length===1?'Moving the only question to another section also removes the empty section.':'Choose a position within this section or move to a different section.'
+ }
+ if($('bankDestination'))$('bankDestination').onchange=update
+ if($('sectionPolicy'))$('sectionPolicy').onchange=update
+ update();modal.showModal()
+ if(action==='renameSection')$('sectionName').select()
+ form.onsubmit=async e=>{
+  e.preventDefault();if(busy)return
+  const args={version,action,...(isSection?{section,count}:refOf(q))}
+  if(action==='renameSection')args.to=$('sectionName').value.trim()
+  if(deleting())args.confirm=$('confirmSection').value
+  else if($('bankDestination')){
+   args.to=target()
+   if($('bankDestination').value==='new'&&[...names,section].includes(args.to)){
+    $('issue').textContent='This section already exists. Select it from the list instead.';return
+   }
+   if(action==='deleteSection')args.action='transferSection'
+   else args.position=+$('bankPosition').value
+  }
+  busy=true;save.disabled=true
+  try{
+   const v=await api('bankManage',args)
+   modal.close()
+   applyBank(v,args.to)
+   $('review').textContent=''
+   const note={renameSection:'Section renamed',transferSection:'Section removed · Questions moved',deleteSection:'Section and questions deleted',deleteQuestion:'Question deleted',duplicateQuestion:'Question duplicated · Copy unchecked',moveQuestion:'Question moved'}
+   $('sync').textContent=note[args.action]
+   const row=v.saved.length&&document.querySelector('[data-qid="'+v.saved[0]+'"]')
+   if(row){
+    row.classList.add('justSaved')
+    row.scrollIntoView?.({block:'nearest'})
+    setTimeout(()=>row.classList.remove('justSaved'),2400)
+   }
+  }catch(e){$('issue').textContent=e.message}finally{busy=false;save.disabled=false}
+ }
+}
+function questionRow(i){
+ const q=questions[i]
+ return '<div class="bankRow" data-qid="'+E(q.qid)+'"><input type=checkbox aria-label="Include question '+(i+1)+'" '+(q.off?'':'checked')+' onchange="questions['+i+'].off=!this.checked;renderBank()"><div class=question><b>'+types[q.type]+' · '+q.points+' pts</b>'+(q.duplicate?' <span class=tag>Copy</span>':'')+'<div>'+E(q.title)+'</div>'+
+ (q.updated?'<small>Edited by '+(q.editor==='ta'?'TA':'instructor')+' · '+E(new Date(q.updated).toLocaleString())+'</small>':'')+
+ '<div class="bankTools row">'+btn('Edit','edit('+i+')','link')+btn('Move',"bankDialog('moveQuestion',"+i+")",'link')+btn('Duplicate',"bankDialog('duplicateQuestion',"+i+")",'link')+btn('Delete',"bankDialog('deleteQuestion',"+i+")",'link danger')+'</div></div></div>'
 }
 function edit(i,local=false){
  let q=(local?draftRoom:questions)[i]||{title:'',points:2,type:'short',options:[],key:[],why:''}

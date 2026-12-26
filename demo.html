@@ -28,4 +28,10 @@
 .codeDialog{color:#1b2442;max-width:min(470px,94vw);border:none;border-radius:16px;padding:24px;overflow-wrap:anywhere}.codeDialog::backdrop{background:#1d234860}.codeDialog p,#privateCode .row,#codeResult button{margin:14px 0}.codeDialog input{font-family:monospace}
 #codeResult .box p:last-child{margin-bottom:0}#codes .row label,.codeDialog .row label{font-size:14px}.login #activation{font-family:monospace}
 @media(max-width:480px){.login{margin:2vh auto;padding:12px}.login section{padding:17px}.login input{min-height:44px}.login #remember{min-height:18px}}
-</style><body><div id=root></div><div id=msg role=status></div><script src="demo.js?v=6.4"></script><script src="moodle.js?v=6.3"></script><script src="studio.js?v=6.4"></script></body></html>
+
+body{min-height:100vh;display:flex;flex-direction:column}body>main,body>#root,body>.shell{width:100%}body>.shell{width:auto}
+body>main{margin-top:0;margin-bottom:0}
+.siteCredit{margin:auto 0 0;padding:18px 12px 22px;text-align:center;font-size:13px;color:#646e84;font-weight:400}
+@media(min-width:851px){body:has(aside)>.siteCredit{margin-left:226px}}
+body:has(.stage)>.siteCredit{color:#ced1e6}
+</style><body><div id=root></div><footer class="siteCredit">© 2026 Lidya</footer><div id=msg role=status></div><script src="demo.js?v=6.5"></script><script src="moodle.js?v=6.3"></script><script src="studio.js?v=6.5"></script></body></html>

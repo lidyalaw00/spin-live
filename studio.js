@@ -141,9 +141,64 @@ function login(teacher=false,code=false,method='moodle'){
   }catch(err){error.textContent=err.message}finally{busy=false;submit.disabled=false}
  }
 }
-const pending=j=>j.attempts.reduce((n,x)=>n+x.answers.filter(a=>a.score===null).length,0),job=()=>data.jobs.find(j=>j.id===selected),person=id=>data.roster.find(s=>s.id===id),status=j=>j.released?tag('Released','green'):now()<j.start?tag('Scheduled'):now()>j.end||j.attempts.filter(x=>x.done).length===j.ids.length?tag('Grading','yellow'):tag('Open','green')
-async function go(t,id=selected){
- let n=++seq;let d=await call('desk');if(n!==seq)return;data=d;tab=t;selected=id||d.jobs[0]?.id||'';if(!job())selected=d.jobs[0]?.id||'';qi=0;render()
+const pending=j=>j.attempts.reduce((n,x)=>n+x.answers.filter(a=>a.score===null).length,0),job=()=>data.active?.id===selected?data.active:data.jobs.find(j=>j.id===selected),person=id=>data.roster.find(s=>s.id===id),status=j=>j.released?tag('Released','green'):now()<j.start?tag('Scheduled'):now()>j.end||j.attempts.filter(x=>x.done).length===j.ids.length?tag('Grading','yellow'):tag('Open','green')
+function liveAssessment(r){
+ const attempts=Object.entries(r.students).map(([sid,x])=>({
+  sid,id:x.uid||x.name,done:true,submitted:true,answers:Object.values(x.answers),byIndex:x.answers
+ }))
+ return {id:'live-'+r.code,code:r.code,title:r.roomName,phase:r.phase,i:r.i,max:r.total,qs:r.qs,attempts,released:r.phase==='released'}
+}
+function roomPending(r){return r.pending.reduce((n,v)=>n+v,0)}
+function panelSelection(d,id,t){
+ const all=d.finished,live=all.find(r=>'live-'+r.code===id)
+ if(live||d.jobs.some(j=>j.id===id))return id
+ const first=all.find(r=>roomPending(r))||all.find(r=>r.phase==='ended')
+ if(first)return 'live-'+first.code
+ if(t==='Grading'&&d.jobs.some(j=>pending(j)))return d.jobs.find(j=>pending(j)).id
+ return all.length?'live-'+all[0].code:d.jobs[0]?.id||''
+}
+async function go(t,id=selected,question=0){
+ const n=++seq,d=await call('desk')
+ if(n!==seq)return
+ const grades=t==='Gradebook'||t==='Grading'
+ if(!d.finished&&grades){
+  const result=await call('setup')
+  if(n!==seq)return
+  d.finished=(result.rooms||[]).filter(x=>x.phase==='ended'||x.phase==='released').map(x=>({...x,pending:[]}))
+  d.legacyGrading=true
+ }
+ d.finished=d.finished||[]
+ const next=grades?panelSelection(d,id,t):id
+ if(grades&&next.startsWith('live-')){
+  const state=await call('state',{code:next.slice(5)})
+  if(n!==seq)return
+  d.active=liveAssessment(state)
+ }
+ data=d;tab=t;selected=next;qi=question;render()
+}
+function selector(){
+ const rooms=data.finished.map(r=>option('live-'+r.code,(r.roomName||'Room')+' #'+r.code+(r.phase==='released'?' · Released':' · '+roomPending(r)+' pending'),'live-'+r.code===selected)).join('')
+ const makeups=data.jobs.map(j=>option(j.id,j.title,j.id===selected)).join('')
+ return '<label class=field>Assessment<select id=assessment onchange="go(tab,this.value)">'+(rooms?'<optgroup label="Live quizzes">'+rooms+'</optgroup>':'')+(makeups?'<optgroup label="Make-ups">'+makeups+'</optgroup>':'')+'</select></label>'
+}
+function liveQueue(){
+ return data.finished.map(r=>r.pending.map((count,i)=>count?'<div class="between line"><div class=grow><small>Live · '+E(r.roomName)+' #'+r.code+' · '+count+' pending</small><div>Question '+(i+1)+'</div></div>'+B('Grade groups',"go('Grading','live-"+r.code+"',"+i+")")+'</div>':'').join('')).join('')
+}
+function liveSheet(j){
+ const headers=['ID number','Name',...j.qs.map((q,i)=>'Q'+(i+1)+' / '+q.points),'Total / '+j.max,'Score %','Status']
+ const rows=j.attempts.map(x=>{
+  const ready=x.answers.every(a=>a.score!==null)
+  const total=x.answers.reduce((sum,a)=>sum+(a.score??0),0)
+  return [x.id,person(x.id)?.name||x.id,...j.qs.map((_,i)=>x.byIndex[i]?.score===null?'Pending':x.byIndex[i]?.score??0),ready?total:'',ready?Math.round(total*10000/j.max)/100:'',!ready?'Pending':j.released?'Released':'Graded']
+ })
+ return [headers,...rows]
+}
+function liveBook(j){
+ const [h,...rows]=liveSheet(j)
+ return title('Gradebook','Live quiz · '+j.attempts.length+' participants',B('Export CSV','exportFile()','primary'))+
+ '<section>'+selector()+'<div class=between>'+tag(j.released?'Released':'Provisional',j.released?'green':'yellow')+B(j.released?'Review responses':'Grade answers',"go('Grading')")+'</div>'+
+ (rows.length?table(h,rows.map(row=>row.map(v=>E(v===''?'—':v)))):'<p>No participants joined this room.</p>')+
+ '<p class=muted>Missing answers count as zero. Totals appear once all submitted responses have been graded.</p></section>'
 }
 function initialTab(){
  const t=query.get('tab')
@@ -159,11 +214,11 @@ function render(){
 }
 function title(t,sub,action=''){return '<div class=between><div><h1>'+t+'</h1><div class=muted>'+sub+'</div></div>'+action+'</div>'}
 function table(h,rs){return '<div class=scroll><table><thead><tr>'+h.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rs.map(a=>'<tr>'+a.map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
-function makeupList(){return '<section class=assessmentList><h2>Make-up quizzes · 補考</h2>'+(data.jobs.length?table(['Assessment','Status','Finished','Due',''],data.jobs.map(j=>[E(j.title),status(j),j.attempts.filter(x=>x.done).length+' / '+j.ids.length,date(j.end),B('Review',"go('Grading','"+j.id+"')")])):'No make-ups assigned yet.')+'</section>'}
+function makeupList(){return '<section class=assessmentList><h2>Make-up quizzes</h2>'+(data.jobs.length?table(['Assessment','Status','Finished','Due',''],data.jobs.map(j=>[E(j.title),status(j),j.attempts.filter(x=>x.done).length+' / '+j.ids.length,date(j.end),B('Review',"go('Grading','"+j.id+"')")])):'No make-ups assigned yet.')+'</section>'}
 function overview(){
- let n=data.jobs.reduce((s,j)=>s+pending(j),0)
+ let n=data.jobs.reduce((s,j)=>s+pending(j),0)+data.finished.reduce((s,r)=>s+roomPending(r),0)
  const setup=data.roster.length?'':'<section><h2>Set up your class</h2><p>Import your Moodle student list to let students join quizzes.</p>'+B('Import Moodle roster',"go('Roster')")+'</section>'
- return title('Class dashboard','Quantum Mechanics · '+data.roster.length+' students','<div class=row>'+B('Assign make-up 補考',"go('Make-ups')",demo?'primary':'')+'<a class="primary startclass" href="'+(demo?'demo-live.html':'live.html')+'?instructor">Start live quiz</a>'+'</div>')+'<div class=grid>'+[['Students',data.roster.length,'♙','Roster'],['Make-ups',data.jobs.length,'◷','Make-ups'],['To grade',n,'✓','Grading']].map(([s,num,i,t])=>'<div class=card><span class=tile>'+i+'</span><small>'+s+'</small><div class=stat>'+num+'</div>'+B(t==='Grading'?'Review':'View',"go('"+t+"')",'link')+'</div>').join('')+'</div>'+setup+makeupList()+'<section><h2>Short answers awaiting review</h2>'+(n?data.jobs.map(j=>j.qs.map((q,i)=>{let a=j.attempts.filter(x=>x.answers[i]?.score===null);return a.length?'<div class="between line"><div class=grow><small>'+E(j.title)+' · '+a.length+(a.length===1?' response':' responses')+'</small><div>'+E(q.title)+'</div></div>'+B('Grade groups',"selected='"+j.id+"';qi="+i+";tab='Grading';render()")+'</div>':''}).join('')).join(''):'No pending answers.')+'</section>'
+ return title('Class dashboard','Quantum Mechanics · '+data.roster.length+' students','<div class=row>'+B('Assign make-up',"go('Make-ups')",demo?'primary':'')+'<a class="primary startclass" href="'+(demo?'demo-live.html':'live.html')+'?instructor">Start live quiz</a>'+'</div>')+'<div class=grid>'+[['Students',data.roster.length,'♙','Roster'],['Make-ups',data.jobs.length,'◷','Make-ups'],['To grade',n,'✓','Grading']].map(([s,num,i,t])=>'<div class=card><span class=tile>'+i+'</span><small>'+s+'</small><div class=stat>'+num+'</div>'+B(t==='Grading'?'Review':'View',"go('"+t+"')",'link')+'</div>').join('')+'</div>'+setup+makeupList()+'<section><h2>Short answers awaiting review</h2>'+(n?liveQueue()+data.jobs.map(j=>j.qs.map((q,i)=>{let a=j.attempts.filter(x=>x.answers[i]?.score===null);return a.length?'<div class="between line"><div class=grow><small>'+E(j.title)+' · '+a.length+(a.length===1?' response':' responses')+'</small><div>'+E(q.title)+'</div></div>'+B('Grade groups',"selected='"+j.id+"';qi="+i+";tab='Grading';render()")+'</div>':''}).join('')).join(''):'No pending answers.')+'</section>'
 }
 function parse(text){
  let sep=[',',';','\t'].sort((a,b)=>text.split('\n')[0].split(b).length-text.split('\n')[0].split(a).length)[0],out=[],line=[],s='',quoted=false
@@ -193,7 +248,7 @@ async function readFile(el){if(el.files[0]){$('csv').value=await el.files[0].tex
 function previewRows(){rows=[];$('preview').innerHTML='';try{rows=parse($('csv').value);$('preview').innerHTML='<p>'+rows.length+' rows · Check IDs and university email addresses.</p>'+table(['ID','Name','Email'],rows.map(x=>[E(x.id),E(x.name),E(x.email)]))+B('Confirm import','commitRows()','primary')}catch(e){say(e.message)}}
 async function commitRows(){if(!rows.length)return;await call('import',{rows});await go('Roster');say('Roster updated')}
 function makeups(){
- const heading=title('Make-ups · 補考','Review assignments and student progress.')
+ const heading=title('Make-ups','Review assignments and student progress.')
  return heading+makeupList()+'<form onsubmit="event.preventDefault();assign()"><section><h2>Assign make-up</h2><p class=muted>One timed attempt per selected student. Times use your browser’s time zone.</p>'+F('Quiz title','title','QM · Make-up '+(data.jobs.length+1))+'<div class="grid fields">'+F('Opens','start',dt(now()),'datetime-local')+F('Closes','end',dt(now()+86400000),'datetime-local')+F('Minutes','minutes',15,'number')+'</div><label class=field>Source<select id=source onchange="pool()">'+option('','Shared question bank')+data.live.map(l=>option(l.code,(l.roomName||'Released live quiz')+' #'+l.code)).join('')+'</select></label><label class=field>Grade policy<select id=policy><option value=missing>Replace missing score only</option><option value=higher>Keep higher percentage</option><option value=separate>Separate make-up score</option></select></label><p class=muted>Original scores come from a selected live quiz. Standalone make-ups have no original score.</p></section><section><h2>Eligible students</h2><input placeholder="Search name or ID" oninput="filterPeople(this.value)"><div style="max-height:250px;overflow:auto">'+data.roster.map((x,i)=>'<label class="row line person"><input type=checkbox name=people value="'+i+'">'+E(x.name)+' <small>'+E(x.id)+'</small></label>').join('')+'</div></section><section><h2>Questions</h2><p class=muted>Selected questions are copied when you assign this make-up.</p><div id=pool>'+items(data.bank)+'</div></section><button class=primary>Assign selected students</button></form>'
 }
 function filterPeople(v){document.querySelectorAll('.person').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(v.toLowerCase())?'flex':'none')}
@@ -212,37 +267,51 @@ function pool(){$('pool').innerHTML=items(data.live.find(x=>x.code===$('source')
 async function assign(){if(busy)return;busy=true;try{let vals=n=>[...document.querySelectorAll('input[name='+n+']:checked')].map(x=>+x.value)
  let {id}=await call('assign',{title:$('title').value,source:$('source').value,policy:$('policy').value,start:+new Date($('start').value),end:+new Date($('end').value),minutes:+$('minutes').value,ids:vals('people').map(i=>data.roster[i].id),items:vals('item').sort((a,b)=>a-b),refs:$('source').value?undefined:vals('item').sort((a,b)=>a-b).map(i=>({qid:data.bank[i].qid,rev:data.bank[i].rev}))})
  await go('Overview',id);say('Assigned. Students can sign in to view the quiz.')}finally{busy=false}}
-function selector(){return '<label class=field>Assessment<select onchange="selected=this.value;qi=0;render()">'+data.jobs.map(j=>option(j.id,j.title,j.id===selected)).join('')+'</select></label>'}
 let groups=[]
 function grading(){
- let j=job();if(!j)return title('Grade answers','No make-ups to grade yet.')+'<section>For a live quiz, open Live &amp; question bank and select a room.</section>'
+ let j=job();if(!j)return title('Grade answers','End a live quiz or assign a make-up to review responses here.')
  let q=j.qs[qi],map=new Map();groups=[]
- for(let x of j.attempts){let a=x.answers[qi];if(!a)continue
+ for(let x of j.attempts){let a=(x.byIndex||x.answers)[qi];if(!a)continue
  if(a.score===null&&q.type==='short'){if(!map.has(a.value))map.set(a.value,[]);map.get(a.value).push(x)}
  else groups.push([x])}
  groups=[...map.values(),...groups]
- return title('Grade answers',pending(j)+' awaiting review across all questions',j.released?tag('Released','green'):B('Release grades','release()','primary'))+'<section>'+selector()+'<label class=field>Question<select onchange="qi=+this.value;render()">'+j.qs.map((x,i)=>option(i,'Q'+(i+1)+' · '+x.title,i===qi)).join('')+'</select></label><h2>'+E(q.title)+'</h2><div class=box><b>Grading guide · '+q.points+' pts</b><br>'+E(q.why)+'</div><p class=muted>Matching pending text is grouped exactly. Uncheck anyone who needs separate feedback.</p></section>'+groups.map((g,i)=>{
- let a=g[0].answers[qi];return '<section><div class=between><b>'+g.length+' response'+(g.length===1?'':'s')+'</b>'+tag(a.score===null?'Pending':a.score+' / '+q.points,a.score===null?'yellow':'green')+'</div><div class=answer>'+E(a.value||'Blank')+'</div><div class=row>'+g.map((x,n)=>'<label class=pill>'+(!j.released?'<input type=checkbox checked name=g'+i+' value='+n+'> ':'')+E(person(x.id).name)+' · '+E(x.id)+'</label>').join('')+'</div><p></p>'+(j.released?E(a.comment):'<div class=row><input type=number aria-label="Points" min=0 max='+q.points+' step=any id=score'+i+' value="'+E(a.score)+'" placeholder="Pts"> / '+q.points+'<input class=grow id=comment'+i+' placeholder="Feedback" value="'+E(a.comment)+'">'+B(g.length>1?'Apply to selected':'Save grade','mark('+i+')','primary')+'</div>')+'</section>'}).join('')+(!groups.length?'<p>No answers submitted yet.</p>':'')
+ return title('Grade answers',(j.code?'Live quiz · ':'Make-up · ')+pending(j)+' awaiting review across all questions',j.released?tag('Released','green'):B('Release grades','release()','primary'))+'<section>'+selector()+'<label class=field>Question<select onchange="qi=+this.value;render()">'+j.qs.map((x,i)=>option(i,'Q'+(i+1)+' · '+x.title,i===qi)).join('')+'</select></label><h2>'+E(q.title)+'</h2><div class=box><b>Grading guide · '+q.points+' pts</b><br>'+E(q.why)+'</div><p class=muted>Matching pending text is grouped exactly. Uncheck anyone who needs separate feedback.</p></section>'+groups.map((g,i)=>{
+ let a=(g[0].byIndex||g[0].answers)[qi];return '<section><div class=between><b>'+g.length+' response'+(g.length===1?'':'s')+'</b>'+tag(a.score===null?'Pending':a.score+' / '+q.points,a.score===null?'yellow':'green')+'</div><div class=answer>'+E(a.value||'Blank')+'</div><div class=row>'+g.map((x,n)=>'<label class=pill>'+(!j.released?'<input type=checkbox checked name=g'+i+' value='+n+'> ':'')+E(person(x.id)?.name||x.id)+' · '+E(x.id)+'</label>').join('')+'</div><p></p>'+(j.released?E(a.comment):'<div class=row><input type=number aria-label="Points" min=0 max='+q.points+' step=any id=score'+i+' value="'+E(a.score)+'" placeholder="Pts"> / '+q.points+'<input class=grow id=comment'+i+' placeholder="Feedback" value="'+E(a.comment)+'">'+B(g.length>1?'Apply to selected':'Save grade','mark('+i+')','primary')+'</div>')+'</section>'}).join('')+(!groups.length?'<p>No answers submitted yet.</p>':'')
 }
 async function mark(i){
  let ids=[...document.querySelectorAll('input[name=g'+i+']:checked')].map(el=>groups[i][+el.value].id)
  if(!ids.length||!$('score'+i).value)return say('Select students and enter points.')
  let score=+$('score'+i).value,comment=$('comment'+i).value
  if(ids.length>1&&!confirm('Apply '+score+' points and this feedback to '+ids.length+' students?'))return
- await call('mark',{job:selected,i:qi,ids,value:groups[i][0].answers[qi].value,score,comment})
- let d=await call('desk');let unsaved=groups.map((g,n)=>({id:g[0].id,v:$('score'+n).value,c:$('comment'+n).value,changed:$('score'+n).value!==$('score'+n).defaultValue||$('comment'+n).value!==$('comment'+n).defaultValue})).filter((a,n)=>n!==i&&a.changed);data=d;render();for(let a of unsaved){let n=groups.findIndex(g=>g[0].id===a.id);if(n>=0){$('score'+n).value=a.v;$('comment'+n).value=a.c}}say('Saved '+ids.length+' grades.')
+ const j=job(),group=groups[i],qIndex=qi
+ const picks=group.filter(x=>ids.includes(x.id))
+ if(j.code){
+  if(group.length===1)await call('grade',{code:j.code,id:picks[0].sid,i:qIndex,score,comment})
+  else if(data.legacyGrading&&picks.length<group.length){
+   for(const x of picks)await call('grade',{code:j.code,id:x.sid,i:qIndex,score,comment})
+  }
+  else await call('batch',{code:j.code,i:qIndex,value:group[0].byIndex[qIndex].value,count:group.length,members:picks.map(x=>x.sid),score,comment})
+ }else await call('mark',{job:selected,i:qIndex,ids,value:group[0].answers[qIndex].value,score,comment})
+ if(tab!=='Grading'||job()!==j||qi!==qIndex)return
+ let unsaved=groups.map((g,n)=>({id:g[0].id,v:$('score'+n).value,c:$('comment'+n).value,changed:$('score'+n).value!==$('score'+n).defaultValue||$('comment'+n).value!==$('comment'+n).defaultValue})).filter((a,n)=>n!==i&&a.changed);await go('Grading',selected,qIndex);if(tab!=='Grading'||job()?.released)return;for(let a of unsaved){let n=groups.findIndex(g=>g[0].id===a.id);if(n>=0){$('score'+n).value=a.v;$('comment'+n).value=a.c}}say('Saved '+ids.length+' grades.')
 }
-async function release(){if(confirm('Release and lock all grades for this make-up?')){await call('publish',{job:selected});await go('Gradebook')}}
+async function release(){
+ const j=job()
+ if(!confirm('Release and lock all grades for this '+(j.code?'live quiz':'make-up')+'?'))return
+ if(j.code)await call('control',{code:j.code,phase:j.phase,i:j.i,action:'release'})
+ else await call('publish',{job:selected})
+ await go('Gradebook')
+}
 function scores(j){return j.ids.map((id,i)=>{let x=j.attempts.find(y=>y.id===id),a=j.original[i],done=x?.done&&x.answers.every(v=>v.score!==null),b=done?Math.round(x.answers.reduce((s,v)=>s+v.score,0)*10000/j.max)/100:null
  let final=j.policy==='separate'?b:j.policy==='higher'&&a!=null&&b!=null?Math.max(a,b):a??b
  return [id,person(id).name,a==null?'':+a.toFixed(2),b??'',final==null?'':+final.toFixed(2),done?(x.submitted?'Graded':'Expired'):x?.done?'Pending':now()>j.end?'Missed':x?'In progress':'Assigned']})}
 const headings=['ID number','Name','Original %','Make-up %','Final %','Status']
-function book(){let j=job();if(!j)return title('Gradebook','No make-up grades yet.')+'<section>For live quiz results, open Live &amp; question bank and select a room.</section>';return title('Gradebook','Original grades are preserved.',B('Export CSV','exportFile()','primary'))+'<section>'+selector()+'<div class=between>'+tag(({missing:'Replace missing only',higher:'Highest score',separate:'Separate score'})[j.policy])+status(j)+'</div>'+table(headings,scores(j).map(row=>row.map(v=>E(v===''?'—':v))))+'<p class=muted>Scores are percentages. Unreleased scores are provisional. In separate mode, Final refers to the separate make-up column.</p></section>'}
-function exportFile(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+[headings,...scores(job())].map(row=>row.map(x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));a.download='QM-makeup-'+selected+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+function book(){let j=job();if(j?.code)return liveBook(j);if(!j)return title('Gradebook','Completed live quizzes and assigned make-ups will appear here.');return title('Gradebook','Original grades are preserved.',B('Export CSV','exportFile()','primary'))+'<section>'+selector()+'<div class=between>'+tag(({missing:'Replace missing only',higher:'Highest score',separate:'Separate score'})[j.policy])+status(j)+'</div>'+table(headings,scores(j).map(row=>row.map(v=>E(v===''?'—':v))))+'<p class=muted>Scores are percentages. Unreleased scores are provisional. In separate mode, Final refers to the separate make-up column.</p></section>'}
+function exportFile(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+(job().code?liveSheet(job()):[headings,...scores(job())]).map(row=>row.map(x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));a.download=(job().code?'QM-':'QM-makeup-')+selected+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 async function mine(){
  admin=false;let m=await call('mine');student=m.student;delay=m.now-Date.now();tab='Student'
  if(!demo&&query.get('join')){location.replace('live.html?join='+encodeURIComponent(query.get('join')));return}
- root.innerHTML='<header>'+brand+B(demo?'Back to instructor':'Sign out','signout()')+'</header><main class=compact>'+title('My assessments',E(student.name)+' · '+E(student.id),B('Refresh','mine()'))+(m.remembered?'<p class=box>This browser is signed in through '+new Date(m.until-1).toLocaleDateString('en-GB',{timeZone:'Asia/Taipei'})+' (Taiwan).</p>':'')+(!demo?'<section><h2>Live classroom</h2><form action=live.html><input name=join pattern="[0-9]{6}" required placeholder="Room code" inputmode=numeric> <button class=primary>Join</button></form></section>':'')+'<h2>Make-ups · 補考</h2>'+(m.jobs.map(j=>'<section><h2>'+E(j.title)+'</h2><p>'+date(j.start)+' – '+date(j.end)+' · '+j.minutes+' min · '+j.max+' pts</p>'+(j.grades?'<h2>'+j.grades.reduce((s,a)=>s+a.score,0)+' / '+j.max+'</h2>'+j.grades.map(a=>'<div class=line>'+E(a.title)+'<br><b>'+a.score+' pts</b> '+E(a.comment)+'</div>').join(''):j.done?'Attempt closed · awaiting grades':now()<j.start?'Upcoming':now()>=j.end?'Closed':B(j.until?'Resume':'Start make-up',"begin('"+j.id+"')",'primary'))+'</section>').join('')||'<section>No make-ups assigned.</section>')+'</main>'
+ root.innerHTML='<header>'+brand+B(demo?'Back to instructor':'Sign out','signout()')+'</header><main class=compact>'+title('My assessments',E(student.name)+' · '+E(student.id),B('Refresh','mine()'))+(m.remembered?'<p class=box>This browser is signed in through '+new Date(m.until-1).toLocaleDateString('en-GB',{timeZone:'Asia/Taipei'})+' (Taiwan).</p>':'')+(!demo?'<section><h2>Live classroom</h2><form action=live.html><input name=join pattern="[0-9]{6}" required placeholder="Room code" inputmode=numeric> <button class=primary>Join</button></form></section>':'')+'<h2>Make-ups</h2>'+(m.jobs.map(j=>'<section><h2>'+E(j.title)+'</h2><p>'+date(j.start)+' – '+date(j.end)+' · '+j.minutes+' min · '+j.max+' pts</p>'+(j.grades?'<h2>'+j.grades.reduce((s,a)=>s+a.score,0)+' / '+j.max+'</h2>'+j.grades.map(a=>'<div class=line>'+E(a.title)+'<br><b>'+a.score+' pts</b> '+E(a.comment)+'</div>').join(''):j.done?'Attempt closed · awaiting grades':now()<j.start?'Upcoming':now()>=j.end?'Closed':B(j.until?'Resume':'Start make-up',"begin('"+j.id+"')",'primary'))+'</section>').join('')||'<section>No make-ups assigned.</section>')+'</main>'
 }
 async function begin(id){
  if(!confirm('Start or resume your single attempt? The timer continues if you leave. Submit before time expires.'))return

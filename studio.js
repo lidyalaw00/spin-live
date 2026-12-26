@@ -83,6 +83,9 @@ async function enterStaff(){
  if(query.has('live'))location.replace('live.html?instructor'+(/^\d{6}$/.test(query.get('room'))?'&room='+query.get('room'):''))
 }
 function teamView(){
+ if(data.role==='ta')return title('Teaching team','Each staff member signs in separately.')+
+ '<section><h2>Instructor</h2><p>The instructor manages enrollment, semester sign-in, make-up assignments, grade release and staff access.</p></section>'+
+ '<section><h2>Teaching assistants</h2><p>You can edit the shared question bank, run quizzes, review responses and grade student work.</p><a class="primary startclass" href="live.html?instructor">Open live classroom</a></section>'
  const owner=data.team.find(t=>t.role==='owner'),tas=data.team.filter(t=>t.role==='ta')
  return title('Teaching team','Each staff member signs in separately.')+
  '<section><h2>Instructor email</h2>'+(data.recovery?'<p>Save your email once. Next time, choose Send sign-in code. If you use the Resend test sender, use your Resend account email.</p><form onsubmit="saveMember(event,true)">'+F('Your sign-in email','ownerEmail',owner?.email,'email')+'<p></p><button class=primary>Save instructor email</button></form>':E(owner?.email)+'<p class=muted>Sign in with the instructor key to change this address.</p>')+
@@ -137,18 +140,21 @@ async function go(t,id=selected){
  let n=++seq;let d=await call('desk');if(n!==seq)return;data=d;tab=t;selected=id||d.jobs[0]?.id||'';if(!job())selected=d.jobs[0]?.id||'';qi=0;render()
 }
 function render(){
- let names=data.role==='ta'?['Overview','Grading','Gradebook']:['Overview','Roster','Make-ups','Grading','Gradebook']
- if(data.role==='owner')names.push('Team')
+ let names=['Overview','Roster','Make-ups','Grading','Gradebook']
+ if(!demo)names.push('Team')
  root.innerHTML='<aside>'+brand+'<small>QUANTUM MECHANICS</small>'+names.map((t,i)=>B('<i>'+['▦','♙','◷','✓','▤','⚙'][i]+'</i>'+t,"go('"+t+"')",t===tab?'active':'')).join('')+(demo?'':'<a href="live.html?instructor"><i>◉</i>Live &amp; question bank</a>')+'<div class=bottom></div>'+(demo?B('Reset sample data','resetDemo()'):B('Sign out','signout()'))+'</aside><div class=shell><header><b>Quantum Mechanics</b><div class=row>'+(demo?tag('Sandbox · fictional data','yellow')+B('Try student login','login()'):tag(data.role==='ta'?'Teaching assistant':'Instructor')+B('Refresh',"go(tab)"))+'</div></header><main id=page></main></div>'
+ const active=document.querySelector('aside button.active')
+ if(active){active.setAttribute('aria-current','page');if(active.scrollIntoView)active.scrollIntoView({block:'nearest',inline:'nearest'})}
  $('page').innerHTML=({Overview:overview,Roster:roster,'Make-ups':makeups,Grading:grading,Gradebook:book,Team:teamView})[tab]()
 }
 function title(t,sub,action=''){return '<div class=between><div><h1>'+t+'</h1><div class=muted>'+sub+'</div></div>'+action+'</div>'}
 function table(h,rs){return '<div class=scroll><table><thead><tr>'+h.map(s=>'<th>'+s+'</th>').join('')+'</tr></thead><tbody>'+rs.map(a=>'<tr>'+a.map(s=>'<td>'+s+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+function makeupList(){return '<section class=assessmentList><h2>Make-up quizzes · 補考</h2>'+(data.jobs.length?table(['Assessment','Status','Finished','Due',''],data.jobs.map(j=>[E(j.title),status(j),j.attempts.filter(x=>x.done).length+' / '+j.ids.length,date(j.end),B('Review',"go('Grading','"+j.id+"')")])):'No make-ups assigned yet.')+'</section>'}
 function overview(){
  let n=data.jobs.reduce((s,j)=>s+pending(j),0)
- if(data.role==='ta')return title('Teaching assistant','Quantum Mechanics','<a class="primary startclass" href="live.html?instructor">Live classroom</a>')+'<section><h2>'+n+' make-up answers to review</h2>'+B('Open grading',"go('Grading')")+'</section><section>Open the live classroom to manage rooms or grade a live quiz.</section>'
- if(!data.roster.length)return title('Set up your class','Start with your Moodle student list.')+'<section><h2>Import your roster</h2><p>Choose a CSV with student IDs, names and university emails. You can check it before saving.</p>'+B('Import Moodle roster',"go('Roster')",'primary')+'</section>'
- return title('Class dashboard','Quantum Mechanics · '+data.roster.length+' students','<div class=row>'+B('Assign make-up 補考',"go('Make-ups')",demo?'primary':'')+(demo?'':'<a class="primary startclass" href="live.html?instructor">Start live quiz</a>')+'</div>')+'<div class=grid>'+[['Students',data.roster.length,'♙','Roster'],['Make-ups',data.jobs.length,'◷','Make-ups'],['To grade',n,'✓','Grading']].map(([s,num,i,t])=>'<div class=card><span class=tile>'+i+'</span><small>'+s+'</small><div class=stat>'+num+'</div>'+B(t==='Grading'?'Review':'View',"go('"+t+"')",'link')+'</div>').join('')+'</div><section><h2>Make-up quizzes · 補考</h2>'+(data.jobs.length?table(['Assessment','Status','Finished','Due',''],data.jobs.map(j=>[E(j.title),status(j),j.attempts.filter(x=>x.done).length+' / '+j.ids.length,date(j.end),B('Review',"go('Grading','"+j.id+"')")])):'No make-ups assigned yet.')+'</section><section><h2>Short answers awaiting review</h2>'+(n?data.jobs.map(j=>j.qs.map((q,i)=>{let a=j.attempts.filter(x=>x.answers[i]?.score===null);return a.length?'<div class="between line"><div class=grow><small>'+E(j.title)+' · '+a.length+' responses</small><div>'+E(q.title)+'</div></div>'+B('Grade groups',"selected='"+j.id+"';qi="+i+";tab='Grading';render()")+'</div>':''}).join('')).join(''):'No pending answers.')+'</section>'
+ const assistant=data.role==='ta'
+ const setup=data.roster.length?'':'<section><h2>Set up your class</h2><p>'+(assistant?'The instructor can import the Moodle roster. You can prepare questions now.':'Import your Moodle student list to let students join quizzes.')+'</p>'+B(assistant?'View roster':'Import Moodle roster',"go('Roster')")+'</section>'
+ return title('Class dashboard','Quantum Mechanics · '+data.roster.length+' students','<div class=row>'+B(assistant?'View make-ups 補考':'Assign make-up 補考',"go('Make-ups')",demo?'primary':'')+(demo?'':'<a class="primary startclass" href="live.html?instructor">Start live quiz</a>')+'</div>')+'<div class=grid>'+[['Students',data.roster.length,'♙','Roster'],['Make-ups',data.jobs.length,'◷','Make-ups'],['To grade',n,'✓','Grading']].map(([s,num,i,t])=>'<div class=card><span class=tile>'+i+'</span><small>'+s+'</small><div class=stat>'+num+'</div>'+B(t==='Grading'?'Review':'View',"go('"+t+"')",'link')+'</div>').join('')+'</div>'+setup+makeupList()+'<section><h2>Short answers awaiting review</h2>'+(n?data.jobs.map(j=>j.qs.map((q,i)=>{let a=j.attempts.filter(x=>x.answers[i]?.score===null);return a.length?'<div class="between line"><div class=grow><small>'+E(j.title)+' · '+a.length+(a.length===1?' response':' responses')+'</small><div>'+E(q.title)+'</div></div>'+B('Grade groups',"selected='"+j.id+"';qi="+i+";tab='Grading';render()")+'</div>':''}).join('')).join(''):'No pending answers.')+'</section>'
 }
 function parse(text){
  let sep=[',',';','\t'].sort((a,b)=>text.split('\n')[0].split(b).length-text.split('\n')[0].split(a).length)[0],out=[],line=[],s='',quoted=false
@@ -160,12 +166,28 @@ function parse(text){
  return out.map(a=>({id:a[id],email:a[mail]?.toLowerCase(),name:a[name]||[a[first],a[last]].filter(Boolean).join(' ')}))
 }
 const sample='ID number,First name,Last name,Email address\nQM019,Mei,Lin,mei@campus.example\nQM020,Andre,Chen,andre@campus.example'
-function roster(){return title('Course roster','Moodle CSV · '+data.roster.length+' students')+termBox()+'<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section><section><h2>Enrolled students</h2>'+table(['ID','Name','University email','Devices'],data.roster.map((x,i)=>[E(x.id),E(x.name),E(x.email),B('Sign out all','revokeStudent('+i+')')]))+'</section>'}
+function roster(){
+ const ta=data.role==='ta'
+ const controls=ta?'':termBox()+'<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section>'
+ const headers=ta?['ID','Name']:['ID','Name','University email','Devices']
+ const entries=data.roster.map((x,i)=>[E(x.id),E(x.name),...(ta?[]:[E(x.email),B('Sign out all','revokeStudent('+i+')')])])
+ return title('Course roster',data.roster.length+' students'+(ta?' · Read only':''))+
+ '<section><div class=between><h2>Enrolled students</h2><input type=search aria-label="Search students" placeholder="Search name or ID" oninput="searchRoster(this.value)"></div>'+
+ (entries.length?table(headers,entries):'<p class=muted>No students enrolled yet.</p>')+
+ '<p id=noMatches class=muted hidden>No matching students.</p></section>'+controls
+}
+function searchRoster(v){
+ const list=[...document.querySelectorAll('#page tbody tr')]
+ list.forEach(row=>row.hidden=![row.cells[0],row.cells[1]].some(cell=>cell.textContent.toLowerCase().includes(v.trim().toLowerCase())))
+ $('noMatches').hidden=!list.length||list.some(row=>!row.hidden)
+}
 async function readFile(el){if(el.files[0]){$('csv').value=await el.files[0].text();previewRows()}}
 function previewRows(){rows=[];$('preview').innerHTML='';try{rows=parse($('csv').value);$('preview').innerHTML='<p>'+rows.length+' rows · Check IDs and university email addresses.</p>'+table(['ID','Name','Email'],rows.map(x=>[E(x.id),E(x.name),E(x.email)]))+B('Confirm import','commitRows()','primary')}catch(e){say(e.message)}}
 async function commitRows(){if(!rows.length)return;await call('import',{rows});await go('Roster');say('Roster updated')}
 function makeups(){
- return title('Assign make-up · 補考','One timed attempt per selected student. Times use your browser’s time zone.')+'<form onsubmit="event.preventDefault();assign()"><section>'+F('Quiz title','title','QM · Make-up '+(data.jobs.length+1))+'<div class="grid fields">'+F('Opens','start',dt(now()),'datetime-local')+F('Closes','end',dt(now()+86400000),'datetime-local')+F('Minutes','minutes',15,'number')+'</div><label class=field>Source<select id=source onchange="pool()">'+option('','Shared question bank')+data.live.map(l=>option(l.code,'Released live quiz #'+l.code)).join('')+'</select></label><label class=field>Grade policy<select id=policy><option value=missing>Replace missing score only</option><option value=higher>Keep higher percentage</option><option value=separate>Separate make-up score</option></select></label><p class=muted>Original scores come from a selected live quiz. Standalone make-ups have no original score.</p></section><section><h2>Eligible students</h2><input placeholder="Search name or ID" oninput="filterPeople(this.value)"><div style="max-height:250px;overflow:auto">'+data.roster.map((x,i)=>'<label class="row line person"><input type=checkbox name=people value="'+i+'">'+E(x.name)+' <small>'+E(x.id)+'</small></label>').join('')+'</div></section><section><h2>Questions</h2><p class=muted>Selected questions are copied when you assign this make-up.</p><div id=pool>'+items(data.bank)+'</div></section><button class=primary>Assign selected students</button></form>'
+ const heading=title('Make-ups · 補考','Review assignments and student progress.')
+ if(data.role==='ta')return heading+makeupList()+'<section><h2>Assign make-up</h2><p class=muted>The instructor assigns make-ups. Use Review to grade submitted answers.</p></section>'
+ return heading+makeupList()+'<form onsubmit="event.preventDefault();assign()"><section><h2>Assign make-up</h2><p class=muted>One timed attempt per selected student. Times use your browser’s time zone.</p>'+F('Quiz title','title','QM · Make-up '+(data.jobs.length+1))+'<div class="grid fields">'+F('Opens','start',dt(now()),'datetime-local')+F('Closes','end',dt(now()+86400000),'datetime-local')+F('Minutes','minutes',15,'number')+'</div><label class=field>Source<select id=source onchange="pool()">'+option('','Shared question bank')+data.live.map(l=>option(l.code,'Released live quiz #'+l.code)).join('')+'</select></label><label class=field>Grade policy<select id=policy><option value=missing>Replace missing score only</option><option value=higher>Keep higher percentage</option><option value=separate>Separate make-up score</option></select></label><p class=muted>Original scores come from a selected live quiz. Standalone make-ups have no original score.</p></section><section><h2>Eligible students</h2><input placeholder="Search name or ID" oninput="filterPeople(this.value)"><div style="max-height:250px;overflow:auto">'+data.roster.map((x,i)=>'<label class="row line person"><input type=checkbox name=people value="'+i+'">'+E(x.name)+' <small>'+E(x.id)+'</small></label>').join('')+'</div></section><section><h2>Questions</h2><p class=muted>Selected questions are copied when you assign this make-up.</p><div id=pool>'+items(data.bank)+'</div></section><button class=primary>Assign selected students</button></form>'
 }
 function filterPeople(v){document.querySelectorAll('.person').forEach(l=>l.style.display=l.textContent.toLowerCase().includes(v.toLowerCase())?'flex':'none')}
 function items(qs){
@@ -186,7 +208,7 @@ async function assign(){if(busy)return;busy=true;try{let vals=n=>[...document.qu
 function selector(){return '<label class=field>Assessment<select onchange="selected=this.value;qi=0;render()">'+data.jobs.map(j=>option(j.id,j.title,j.id===selected)).join('')+'</select></label>'}
 let groups=[]
 function grading(){
- let j=job();if(!j)return 'Assign a make-up to begin grading.'
+ let j=job();if(!j)return title('Grade answers','No make-ups to grade yet.')+'<section>For a live quiz, open Live &amp; question bank and select a room.</section>'
  let q=j.qs[qi],map=new Map();groups=[]
  for(let x of j.attempts){let a=x.answers[qi];if(!a)continue
  if(a.score===null&&q.type==='short'){if(!map.has(a.value))map.set(a.value,[]);map.get(a.value).push(x)}
@@ -208,7 +230,7 @@ function scores(j){return j.ids.map((id,i)=>{let x=j.attempts.find(y=>y.id===id)
  let final=j.policy==='separate'?b:j.policy==='higher'&&a!=null&&b!=null?Math.max(a,b):a??b
  return [id,person(id).name,a==null?'':+a.toFixed(2),b??'',final==null?'':+final.toFixed(2),done?(x.submitted?'Graded':'Expired'):x?.done?'Pending':now()>j.end?'Missed':x?'In progress':'Assigned']})}
 const headings=['ID number','Name','Original %','Make-up %','Final %','Status']
-function book(){let j=job();if(!j)return 'No assignments yet.';return title('Gradebook','Original grades are preserved.',B('Export CSV','exportFile()','primary'))+'<section>'+selector()+'<div class=between>'+tag(({missing:'Replace missing only',higher:'Highest score',separate:'Separate score'})[j.policy])+status(j)+'</div>'+table(headings,scores(j).map(row=>row.map(v=>E(v===''?'—':v))))+'<p class=muted>Scores are percentages. Unreleased scores are provisional. In separate mode, Final refers to the separate make-up column.</p></section>'}
+function book(){let j=job();if(!j)return title('Gradebook','No make-up grades yet.')+'<section>For live quiz results, open Live &amp; question bank and select a room.</section>';return title('Gradebook','Original grades are preserved.',B('Export CSV','exportFile()','primary'))+'<section>'+selector()+'<div class=between>'+tag(({missing:'Replace missing only',higher:'Highest score',separate:'Separate score'})[j.policy])+status(j)+'</div>'+table(headings,scores(j).map(row=>row.map(v=>E(v===''?'—':v))))+'<p class=muted>Scores are percentages. Unreleased scores are provisional. In separate mode, Final refers to the separate make-up column.</p></section>'}
 function exportFile(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+[headings,...scores(job())].map(row=>row.map(x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));a.download='QM-makeup-'+selected+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 async function mine(){
  admin=false;let m=await call('mine');student=m.student;delay=m.now-Date.now();tab='Student'

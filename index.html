@@ -9,4 +9,14 @@
  .topic>div,.topic>label{padding:12px;margin:0}
  .topic>button{margin:8px}.alt{display:grid;gap:6px}.alt button{font-size:14px}
  aside{overflow:auto}.topic .question{min-width:0;overflow-wrap:anywhere}
- #sync{color:#22634c}#issue,#review{color:#9f4326;overflow-wrap:anywhere}#review:not(:empty){background:#fff4d4;padding:10px;border-radius:8px}#list small{font-size:13px}#importForm{overflow-wrap:anywhere}#saveShared:disabled{opacity:.55}.remember{display:flex;align-items:flex-start;gap:10px;margin:14px 0;background:#f1f1fc;padding:14px;border-radius:12px;font-weight:600;cursor:pointer}.remember input{flex:none;margin:3px 0}.remember small{display:block;color:#505b76;font-weight:400;margin-top:4px}#role{display:flex;gap:9px;flex-wrap:wrap;align-items:center}</style><body><div id=root></div><div id=msg role=status></div><script src="config.js?v=270d54b"></script><script src="studio.js?v=6.0"></script></body></html>
+ #sync{color:#22634c}#issue,#review{color:#9f4326;overflow-wrap:anywhere}#review:not(:empty){background:#fff4d4;padding:10px;border-radius:8px}#list small{font-size:13px}#importForm{overflow-wrap:anywhere}#saveShared:disabled{opacity:.55}.remember{display:flex;align-items:flex-start;gap:10px;margin:14px 0;background:#f1f1fc;padding:14px;border-radius:12px;font-weight:600;cursor:pointer}.remember input{flex:none;margin:3px 0}.remember small{display:block;color:#505b76;font-weight:400;margin-top:4px}#role{display:flex;gap:9px;flex-wrap:wrap;align-items:center}aside button,aside a{flex-shrink:0}aside i{display:inline-flex;align-items:center;justify-content:center;flex:none}aside button.active{color:white}
+@media(max-width:850px){aside i{display:none}aside{scroll-padding-inline:10px}.shell header .row{gap:7px}.shell header b{font-size:14px}.shell header .tag{font-size:12px}.shell header button{padding:7px 10px}}
+@media(max-width:480px){.shell header{gap:5px}.shell .between>.row{gap:6px}.shell .between>.row>:is(button,a){padding:10px;font-size:13px}.shell .grid:not(.fields) .card{min-width:0;padding:10px 7px}.shell .card button{padding:5px 0}}
+@media(max-width:650px){
+.assessmentList :is(table,tbody){display:block}.assessmentList thead{display:none}
+.assessmentList tr{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:12px 0;border-top:1px solid #edf0f6}
+.assessmentList tr:last-child{padding-bottom:0}.assessmentList td{padding:0;border:none;white-space:normal}
+.assessmentList td:first-child{grid-column:1/-1}.assessmentList td:nth-child(5){grid-area:2/2/4/3}
+.assessmentList td:nth-child(3),.assessmentList td:nth-child(4){font-size:13px;color:#606c85}
+.assessmentList td:nth-child(3):before{content:'Finished '}.assessmentList td:nth-child(4){grid-column:1/-1}.assessmentList td:nth-child(4):before{content:'Due '}
+}</style><body><div id=root></div><div id=msg role=status></div><script src="config.js?v=270d54b"></script><script src="studio.js?v=6.1"></script></body></html>

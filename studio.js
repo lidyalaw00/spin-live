@@ -6,10 +6,52 @@ window.onunhandledrejection=e=>say(e.reason.message||e.reason)
 async function call(op,body={}){
  if(demo)return window.demoCall({op,...body},admin,session)
  if(!API_BASE)throw Error('Configure the Worker URL in config.js.')
- let res=await fetch(API_BASE+'/api',{method:'POST',body:JSON.stringify({op,host:admin?host:undefined,session:admin?undefined:session,...body})})
- if(!res.headers.get('content-type')?.includes('application/json'))throw Error('Classroom unavailable. Please try again shortly.');let v=await res.json();if(v.error)throw Error(v.error);return v
+ let res=await fetch(API_BASE+'/api',{method:'POST',body:JSON.stringify({op,host:admin?host:undefined,session:admin?undefined:session,bind:admin?undefined:sessionStorage.spinBind,...body})})
+ if(!res.headers.get('content-type')?.includes('application/json'))throw Error('Classroom unavailable. Please try again shortly.');let v=await res.json();if(v.error){if(!admin&&v.error==='Sign in again.'&&tab!=='Login'){wipeStudent();location.replace('./')}throw Error(v.error)}return v
 }
-async function signout(){if(admin&&host&&!demo)await call('staffOut').catch(()=>{});for(let k of Object.keys(sessionStorage))if(k.startsWith('draft-'))sessionStorage.removeItem(k);sessionStorage.removeItem('spinInstructor');sessionStorage.removeItem('spinSession');if(demo){admin=true;session='';go('Overview')}else location.href='./'}
+const portal=!demo&&window.API_BASE===location.origin
+const courseHome='https://lidyalaw00.github.io/spin-live/'
+let semester=null
+function wipeStudent(){
+ for(let k of Object.keys(sessionStorage))if(k.startsWith('draft-')||k==='spinSession'||k==='spinBind')sessionStorage.removeItem(k)
+ session=undefined
+}
+async function signout(){
+ if(demo){admin=true;session='';go('Overview');return}
+ if(admin){await call('staffOut');sessionStorage.removeItem('spinInstructor');location.replace('./?instructor');return}
+ try{await call('studentOut')}catch{say('Sign-out failed. Check your connection and try again.');return}
+ wipeStudent();location.replace('./')
+}
+async function startStudent(){
+ admin=false
+ root.innerHTML='<div class=login>'+brand+'<section role=status>Checking your sign-in…</section></div>'
+ try{
+ const status=await call('resume')
+ if(status.signedIn){
+ if(status.bind)sessionStorage.spinBind=status.bind
+ await mine()
+ }else{
+ wipeStudent();semester=status.term;login()
+ }
+ }catch(e){
+ root.innerHTML='<div class=login>'+brand+'<section><p>'+E(e.message)+'</p>'+B('Try again','startStudent()','primary')+'</section></div>'
+ }
+}
+function termBox(){
+ if(!data.term)return ''
+ return '<section><h2>Student sign-in</h2><p>Students can choose to stay signed in on a personal device. Access expires at the end of this date in Taiwan. Extending the date only affects future sign-ins.</p><form onsubmit="setTerm(event)">'+F('Semester end','termEnd',data.term.date,'date')+'<p class=row><button class=primary>Save date</button><button type=button onclick="setTerm(event,true)">Turn off</button></p></form></section>'
+}
+async function setTerm(event,off=false){
+ event.preventDefault()
+ const date=off?'':$('termEnd').value
+ if(!confirm(off?'Sign out all remembered devices now and disable semester sign-in?':'Set the end date to '+date+' in Taiwan? Earlier dates shorten existing remembered sessions.'))return
+ await call('setSemester',{date});await go('Roster');say('Student sign-in updated')
+}
+async function revokeStudent(i){
+ const row=data.roster[i]
+ if(!confirm('Sign '+row.name+' out of all devices? They will need a new email code. Their grades and submissions will be kept.'))return
+ await call('revokeStudent',{studentId:row.id});say('Student signed out on all devices')
+}
 function staffLogin(mode='email'){
  admin=true;tab='Login';host='';sessionStorage.removeItem('spinInstructor')
  const key=mode==='key',invite=mode==='ta',verify=mode==='verify'
@@ -64,6 +106,12 @@ function login(teacher=false,code=false){
  if(teacher)return staffLogin()
  admin=teacher;tab='Login'
  root.innerHTML='<div class=login>'+brand+'<section><h1>'+(teacher?'Instructor sign in':code?'Check your email':'Student sign in')+'</h1><p class=muted>'+(teacher?'Enter your private instructor key.':code?'If '+E(loginMail)+' is on the roster, a code will arrive shortly. Valid for 10 minutes.':'Use the university email listed in Moodle.')+'</p>'+(demo?'<div class=box>Sandbox only · No email is sent.'+(code?' Your test code is <b>482316</b>.':' Choose a sample student below.')+'</div>':'')+'<form id=auth>'+(teacher?F('Instructor key','key','','password'):code?F('Six-digit code','pin'):demo?'<select class=grade id=email>'+data.roster.map(x=>option(x.email,x.name+' · '+x.email,data.jobs[0]?.ids[0]===x.id)).join('')+'</select>':F('University email','email',loginMail,'email'))+'<p></p><button class=primary>'+(teacher?'Sign in':code?'Verify code':'Send sign-in code')+'</button></form><br>'+(demo?B('Back to instructor','signout()'):code?B('Change email or resend','login()'):'<a href="'+(teacher?'./':'?instructor')+'">'+(teacher?'Student sign in':'Instructor sign in')+'</a>')+'</section></div>'
+ if(portal&&!code)$('root').querySelector('a').href=courseHome+'?instructor'
+ if(portal&&code&&semester?.until>Date.now()){
+ const note=document.createElement('div')
+ note.innerHTML='<label class=remember><input type=checkbox id=remember><span>Stay signed in until '+E(semester.date)+'<small>Only on your personal device. Use the same browser for future quizzes.</small></span></label>'
+ $('pin').parentElement.after(note)
+ }
  if(code)Object.assign($('pin'),{inputMode:'numeric',autoComplete:'one-time-code',maxLength:6,pattern:'[0-9]{6}'})
  if(!demo&&!teacher&&!code)$('email').autocomplete='email'
  if(!demo&&teacher){
@@ -73,7 +121,15 @@ function login(teacher=false,code=false){
  $('auth').onsubmit=async e=>{e.preventDefault();if(busy)return;busy=true;try{
  if(teacher){host=$('key').value;await go('Overview');sessionStorage.spinInstructor=host}
  else if(!code){loginMail=$('email').value.trim().toLowerCase();await call('otp',{email:loginMail});login(false,true)}
- else{session=(await call('verify',{email:loginMail,pin:$('pin').value})).session;if(!demo)sessionStorage.spinSession=session;await mine()}
+ else{
+ const auth=await call('verify',{email:loginMail,pin:$('pin').value,remember:!!$('remember')?.checked})
+ session=auth.session
+ if(!demo){
+ if(auth.remembered){sessionStorage.removeItem('spinSession');sessionStorage.spinBind=auth.bind}
+ else{sessionStorage.removeItem('spinBind');sessionStorage.spinSession=session}
+ }
+ await mine()
+ }
  }finally{busy=false}}
 }
 const pending=j=>j.attempts.reduce((n,x)=>n+x.answers.filter(a=>a.score===null).length,0),job=()=>data.jobs.find(j=>j.id===selected),person=id=>data.roster.find(s=>s.id===id),status=j=>j.released?tag('Released','green'):now()<j.start?tag('Scheduled'):now()>j.end||j.attempts.filter(x=>x.done).length===j.ids.length?tag('Grading','yellow'):tag('Open','green')
@@ -104,7 +160,7 @@ function parse(text){
  return out.map(a=>({id:a[id],email:a[mail]?.toLowerCase(),name:a[name]||[a[first],a[last]].filter(Boolean).join(' ')}))
 }
 const sample='ID number,First name,Last name,Email address\nQM019,Mei,Lin,mei@campus.example\nQM020,Andre,Chen,andre@campus.example'
-function roster(){return title('Course roster','Moodle CSV · '+data.roster.length+' students')+'<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section><section><h2>Enrolled students</h2>'+table(['ID','Name','University email'],data.roster.map(x=>[E(x.id),E(x.name),E(x.email)]))+'</section>'}
+function roster(){return title('Course roster','Moodle CSV · '+data.roster.length+' students')+termBox()+'<section><h2>Import students</h2><p class=muted>UTF-8 CSV with ID number, Email address and Full name or First name / Last name. Import only enrolled students. Existing rows are retained.</p><div class=row><input type=file accept=".csv,.txt,.tsv" onchange="readFile(this)">'+B('Load example',"$('csv').value=sample;previewRows()")+'</div><textarea id=csv placeholder="Paste CSV here" oninput="rows=[];$(\'preview\').innerHTML=\'\'"></textarea>'+B('Preview import','previewRows()','primary')+'<div id=preview></div></section><section><h2>Enrolled students</h2>'+table(['ID','Name','University email','Devices'],data.roster.map((x,i)=>[E(x.id),E(x.name),E(x.email),B('Sign out all','revokeStudent('+i+')')]))+'</section>'}
 async function readFile(el){if(el.files[0]){$('csv').value=await el.files[0].text();previewRows()}}
 function previewRows(){rows=[];$('preview').innerHTML='';try{rows=parse($('csv').value);$('preview').innerHTML='<p>'+rows.length+' rows · Check IDs and university email addresses.</p>'+table(['ID','Name','Email'],rows.map(x=>[E(x.id),E(x.name),E(x.email)]))+B('Confirm import','commitRows()','primary')}catch(e){say(e.message)}}
 async function commitRows(){if(!rows.length)return;await call('import',{rows});await go('Roster');say('Roster updated')}
@@ -157,7 +213,7 @@ function exportFile(){let a=document.createElement('a');a.href=URL.createObjectU
 async function mine(){
  admin=false;let m=await call('mine');student=m.student;delay=m.now-Date.now();tab='Student'
  if(!demo&&query.get('join')){location.replace('live.html?join='+encodeURIComponent(query.get('join')));return}
- root.innerHTML='<header>'+brand+B(demo?'Back to instructor':'Sign out','signout()')+'</header><main class=compact>'+title('My assessments',E(student.name)+' · '+E(student.id),B('Refresh','mine()'))+(!demo?'<section><h2>Live classroom</h2><form action=live.html><input name=join pattern="[0-9]{6}" required placeholder="Room code" inputmode=numeric> <button class=primary>Join</button></form></section>':'')+'<h2>Make-ups · 補考</h2>'+(m.jobs.map(j=>'<section><h2>'+E(j.title)+'</h2><p>'+date(j.start)+' – '+date(j.end)+' · '+j.minutes+' min · '+j.max+' pts</p>'+(j.grades?'<h2>'+j.grades.reduce((s,a)=>s+a.score,0)+' / '+j.max+'</h2>'+j.grades.map(a=>'<div class=line>'+E(a.title)+'<br><b>'+a.score+' pts</b> '+E(a.comment)+'</div>').join(''):j.done?'Attempt closed · awaiting grades':now()<j.start?'Upcoming':now()>=j.end?'Closed':B(j.until?'Resume':'Start make-up',"begin('"+j.id+"')",'primary'))+'</section>').join('')||'<section>No make-ups assigned.</section>')+'</main>'
+ root.innerHTML='<header>'+brand+B(demo?'Back to instructor':'Sign out','signout()')+'</header><main class=compact>'+title('My assessments',E(student.name)+' · '+E(student.id),B('Refresh','mine()'))+(m.remembered?'<p class=box>This browser is signed in through '+new Date(m.until-1).toLocaleDateString('en-GB',{timeZone:'Asia/Taipei'})+' (Taiwan).</p>':'')+(!demo?'<section><h2>Live classroom</h2><form action=live.html><input name=join pattern="[0-9]{6}" required placeholder="Room code" inputmode=numeric> <button class=primary>Join</button></form></section>':'')+'<h2>Make-ups · 補考</h2>'+(m.jobs.map(j=>'<section><h2>'+E(j.title)+'</h2><p>'+date(j.start)+' – '+date(j.end)+' · '+j.minutes+' min · '+j.max+' pts</p>'+(j.grades?'<h2>'+j.grades.reduce((s,a)=>s+a.score,0)+' / '+j.max+'</h2>'+j.grades.map(a=>'<div class=line>'+E(a.title)+'<br><b>'+a.score+' pts</b> '+E(a.comment)+'</div>').join(''):j.done?'Attempt closed · awaiting grades':now()<j.start?'Upcoming':now()>=j.end?'Closed':B(j.until?'Resume':'Start make-up',"begin('"+j.id+"')",'primary'))+'</section>').join('')||'<section>No make-ups assigned.</section>')+'</main>'
 }
 async function begin(id){
  if(!confirm('Start or resume your single attempt? The timer continues if you leave. Submit before time expires.'))return
@@ -171,4 +227,6 @@ async function begin(id){
 setInterval(()=>{if(tab==='Attempt'&&$('timer')){let s=Math.ceil((attempt.until-now())/1000);$('timer').textContent='Time left · '+Math.max(0,s)+' seconds';if(s<=0){tab='Expired';mine()}}},500)
 document.addEventListener('visibilitychange',()=>document.body.classList.toggle('off',document.hidden))
 for(let k of ['contextmenu','copy','dragstart'])document.addEventListener(k,e=>{if(tab==='Attempt'&&e.target.tagName!=='TEXTAREA')e.preventDefault()})
-if(!demo&&!window.API_BASE)root.innerHTML='<div class=login>'+brand+'<section><h1>Quantum Mechanics</h1><p>Class sign-in is still being set up.</p><a class="primary startclass" href="demo.html">Explore the demo</a><p class=muted>Fictional students only. Changes reset on reload.</p></section></div>';else if(demo)go('Overview');else if(admin&&host)enterStaff().catch(()=>login(true));else if(!admin&&session)mine().catch(()=>login());else login(admin)
+if(!demo&&!window.API_BASE)root.innerHTML='<div class=login>'+brand+'<section><h1>Quantum Mechanics</h1><p>Class sign-in is still being set up.</p><a class="primary startclass" href="demo.html">Explore the demo</a><p class=muted>Fictional students only. Changes reset on reload.</p></section></div>';else if(demo)go('Overview');else if(portal&&admin)location.replace(courseHome+'?instructor');else if(!admin&&!portal&&!session)location.replace(API_BASE+'/student/'+(/^\d{6}$/.test(query.get('join'))?'?join='+query.get('join'):''));else if(portal&&!admin)startStudent();else if(admin&&host)enterStaff().catch(()=>login(true));else if(!admin&&session)mine().catch(()=>login());else login(admin)
+
+if(portal)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})

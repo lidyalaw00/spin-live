@@ -6,7 +6,7 @@ const types={single:'Single choice',multi:'Select all',short:'Short answer'}
 function error(e){$('error').textContent=e.message||e}
 window.onunhandledrejection=e=>error(e.reason)
 async function api(op,data={}){
- if(!API_BASE)throw Error('Set the Worker address in config.js before using live rooms.');let resp=await fetch(API_BASE+'/api',{method:'POST',body:JSON.stringify({op,code,id,host,screen,session:sessionStorage.spinSession,...data})})
+ if(!API_BASE)throw Error('Set the Worker address in config.js before using live rooms.');let resp=await fetch(API_BASE+'/api',{method:'POST',body:JSON.stringify({op,code,id,host,screen,session:host||screen?undefined:sessionStorage.spinSession,bind:host||screen?undefined:sessionStorage.spinBind,...data})})
  if(!resp.headers.get('content-type')?.includes('json')&&resp.ok)throw Error('Connect the classroom server in config.js.')
  let v;try{v=await resp.json()}catch{throw Error('Classroom server unavailable. Start server.mjs or check config.js.')}
  if(v.error)throw Error(v.error)
@@ -160,7 +160,7 @@ async function grade(k){let v=$('s'+k).value;if(!v)return error('Enter a score')
 function csv(){let rows=[['Alias','Question','Response','Score','Max','Feedback','Total','Pending','Interruptions']];for(let [,x] of students())r.qs.forEach((q,i)=>{let a=x.answers[i];rows.push([x.name,q.title,a?.value||'',a?a.score??'Pending':0,q.points,a?.comment||'',points(x),Object.values(x.answers).filter(y=>y.score===null).length,x.events.length])});let el=document.createElement('a');el.download='Spin-'+code+'.csv';el.href=URL.createObjectURL(new Blob(['\uFEFF'+rows.map(row=>row.map(x=>'"'+String(x).replace(/^([\s]*[=+@-])/,"'$1").replaceAll('"','""')+'"').join(',')).join('\r\n')],{type:'text/csv'}));el.click();setTimeout(()=>URL.revokeObjectURL(el.href),1000)}
 function student(){
  let q=r.question;chosen=[];app.className=r.guard?'guard':''
- $('role').textContent=r.name+' · #'+code
+ $('role').innerHTML=E(r.name)+' · #'+E(code)+' <a href="./">My quizzes</a> '+btn('Sign out','studentExit()','link')
  app.innerHTML='<section class=quiz>'+(r.grades?'<h1>'+r.grades.reduce((n,a)=>n+(a.score||0),0)+' / '+r.total+'</h1>'+r.grades.map(a=>'<div class=line><b>'+E(a.title)+'</b><p>'+E(a.value||'No response')+'</p><strong>'+Number(a.score||0)+' / '+a.points+'</strong> '+E(a.comment)+'</div>').join(''):!q?'<h2>'+(r.phase==='lobby'?'You’re in!':'Quiz submitted')+'</h2>'+(r.phase==='lobby'?'Waiting for your instructor to start.':'Your grades will appear here when released.') :meta()+(r.submitted||r.phase==='closed'?'<h2>'+(r.submitted?'Answer saved':'Responses closed')+'</h2>Wait for the instructor to continue.':'<p>'+types[q.type]+' · '+q.points+' pts</p><h2 class=prompt>'+E(q.title||'Look at the classroom screen')+'</h2>'+(q.type==='short'?'<textarea aria-label="Your answer" id=written placeholder="Type your answer" maxlength=1500></textarea>':'<div class="'+(q.options?'':'row')+'">'+Array.from({length:q.count},(_,i)=>'<button id=o'+i+' onclick="choose('+i+')" aria-pressed=false class="'+(q.options?'choice':'key')+'"><span class=letter>'+L[i]+'</span>'+E(q.options?.[i])+'</button>').join('')+'</div>')+'<p class=muted>Once submitted, your answer is final.</p>'+btn('Submit answer','send()','primary')))+'</section>'
 }
 function choose(i){let q=r.question;chosen=q.type==='single'?[i]:chosen.includes(i)?chosen.filter(j=>i!==j):[...chosen,i];for(let k=0;k<q.count;k++){let b=$('o'+k);b.classList.toggle('on',chosen.includes(k));b.setAttribute('aria-pressed',chosen.includes(k))}}
@@ -168,12 +168,18 @@ async function send(){if(busy)return;let value=$('written')?$('written').value.t
 async function refresh(){
  if(polling)return;polling=true
  try{let state=await api('state');offset=state.now-Date.now();delete state.now;let key=JSON.stringify(state);if(key!==cache){cache=key;r=state;$('error').textContent='';if(host)hostView();else if(screen)display();else student();tick()}else if($('error').textContent.startsWith('Reconnecting'))error('')}
- catch(e){if(host&&e.message==='Sign in again.'){sessionStorage.removeItem('spinInstructor');login()}else error('Reconnecting · '+e.message)}finally{polling=false}
+ catch(e){if(!host&&!screen&&e.message==='Sign in again.'){sessionStorage.removeItem('spinSession');sessionStorage.removeItem('spinBind');location.replace('./?join='+encodeURIComponent(code))}else if(host&&e.message==='Sign in again.'){sessionStorage.removeItem('spinInstructor');login()}else error('Reconnecting · '+e.message)}finally{polling=false}
+}
+async function studentExit(){
+ if(!confirm('Sign out of this browser? You will need an email code to sign in again.'))return
+ await api('studentOut')
+ for(const k of Object.keys(sessionStorage))if(k.startsWith('draft-')||k==='spinSession'||k==='spinBind')sessionStorage.removeItem(k)
+ location.replace('./')
 }
 function login(){location.replace('./?instructor&live'+(code?'&room='+encodeURIComponent(code):''))}
 async function exitStaff(){try{await api('staffOut')}finally{sessionStorage.removeItem('spinInstructor');location.replace('./')}}
 if(host)$('role').innerHTML='<a href="./?instructor">Course dashboard</a> '+btn('Sign out','exitStaff()','link')
-if(query.has('instructor')&&!host)login();else if(!code){if(host)setup().catch(e=>{sessionStorage.removeItem('spinInstructor');host='';login();error(e)});else landing()}else{
+if(!host&&!screen&&query.has('join')&&location.origin!==API_BASE&&!sessionStorage.spinSession)location.replace(API_BASE+'/student/?join='+encodeURIComponent(code));else if(query.has('instructor')&&!host)login();else if(!code){if(host)setup().catch(e=>{sessionStorage.removeItem('spinInstructor');host='';login();error(e)});else landing()}else{
  if(!host&&!screen&&!id)join();else refresh()
  const pollStart=Date.now()
  function pollRoom(){
@@ -201,3 +207,5 @@ async function batch(i){
  if(!score||!confirm('Apply '+score+' points to '+count+' submissions?'))return
  await api('batch',{i:gi,value,count,score:+score,comment:$('note'+i).value});cache='';await refresh()
 }
+
+if(location.origin===API_BASE)window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})

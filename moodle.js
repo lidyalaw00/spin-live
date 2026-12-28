@@ -225,23 +225,222 @@ function gradeCSV(assessment,roster){
  return '\uFEFF'+rows.map(row=>row.map(cell).join(',')).join('\r\n')
 }
 
-async function downloadGrades(button,loadDesk,loadRoom,jobId,filename){
+function saveGradeCSV(csv,filename){
+ const el=document.createElement('a')
+ el.download=filename
+ el.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
+ el.click()
+ setTimeout(()=>URL.revokeObjectURL(el.href),2000)
+}
+async function downloadGrades(button,loadDesk,loadRoom,jobId,filename,update=false){
  if(button.disabled)return
+ const label=button.textContent
  button.disabled=true
- button.textContent='Preparing CSV…'
+ button.textContent='Preparing…'
  try{
-  // Refresh roster, IDs and scores together in case another staff member graded or edited a student.
   const [desk,room]=await Promise.all([loadDesk(),loadRoom?.()])
   const assessment=room||desk.jobs.find(j=>j.id===jobId)
   if(!assessment)throw Error('Assessment unavailable. Refresh the gradebook.')
-  const csv=gradeCSV(assessment,desk.roster)
-  const el=document.createElement('a')
-  el.download=filename
-  el.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}))
-  el.click()
-  setTimeout(()=>URL.revokeObjectURL(el.href),2000)
+  if(update)showGradeUpdate(assessment,desk,filename)
+  else saveGradeCSV(gradeCSV(assessment,desk.roster),'Review-only-'+filename)
  }finally{
   button.disabled=false
-  button.textContent='Export CSV'
+  button.textContent=label
  }
+}
+
+// Both the make-up gradebook and Moodle update use the original percentage saved at assignment.
+function makeupResult(policy,original,pct){
+ if(!['higher','missing','separate'].includes(policy))throw Error('Check the make-up policy.')
+ if(policy==='separate')return pct
+ if(original==null)return pct
+ if(policy==='higher'&&pct!=null&&pct>original)return pct
+ return original
+}
+function gradeMax(qs){
+ if(!Array.isArray(qs)||!qs.length||qs.some(q=>!Number.isFinite(q.points)||q.points<=0))throw Error('Check question points.')
+ return qs.reduce((sum,q)=>sum+q.points,0)
+}
+function finalPoints(qs,answers,live){
+ if(!answers||!Object.keys(answers).length)return null
+ let sum=0,submitted=false
+ for(const [i,q] of qs.entries()){
+  if(live&&!Object.hasOwn(answers,i))continue
+  const score=answers[i]?.score
+  if(!Number.isFinite(score)||score<0||score>q.points)return null
+  submitted=true
+  sum+=score
+ }
+ return submitted?Number(sum.toFixed(10)):null
+}
+function updateTarget(a,desk){
+ const live=!!a.students
+ if(live?a.phase!=='released':a.released!==true)throw Error('Release grades before preparing a Moodle update.')
+ const max=gradeMax(a.qs)
+ if(live)return {max,label:a.roomName||'Live quiz',hint:'Only students who submitted an answer are included.'}
+ const separate=a.policy==='separate'
+ const source=!separate&&a.source?desk.live?.find(r=>r.code===a.source):null
+ const hint=separate?'Use a separate make-up grade item. Keep the original quiz grade unchanged.':
+  a.policy==='higher'?'Highest score · Include only missing grades and improvements.':'Replace missing only · Preserve every existing grade, including zero.'
+ return {max:separate||!a.source?max:source?gradeMax(source.qs):null,
+  label:separate?'Separate grade item · '+a.title:source?.roomName|| (a.source?'Original quiz #'+a.source:a.title),hint}
+}
+function gradeUpdates(a,desk,targetMax,current=null){
+ const target=updateTarget(a,desk)
+ if(!Number.isFinite(targetMax)||targetMax<=0||targetMax!==Number(targetMax.toFixed(5)))throw Error('Use a positive maximum with at most five decimal places.')
+ const live=!!a.students, max=gradeMax(a.qs)
+ const names=new Map(),seen=new Set(),rows=[],skips=new Map()
+ const skip=reason=>skips.set(reason,(skips.get(reason)||0)+1)
+ for(const s of desk.roster){
+  if(names.has(s.id))throw Error('Duplicate roster ID. Check the roster.')
+  names.set(s.id,s.name)
+ }
+ function consider(id,answers,original){
+  const name=names.get(id)
+  if(!name||seen.has(id)||typeof id!=='string'||!/^[a-zA-Z0-9_.-]{1,64}$/.test(id))throw Error('Check for missing or duplicate student IDs before exporting.')
+  seen.add(id)
+  const points=finalPoints(a.qs,answers,live)
+  if(points===null)return skip('No submission or pending')
+  const pct=points*100/max
+  if(!live&&a.policy!=='separate'&&original!==null&&(!Number.isFinite(original)||original<0||original>100))throw Error('The original grade is unavailable. Check this make-up.')
+  const policy=live?'live':a.policy
+  const final=live?pct:makeupResult(policy,original,pct)
+  const scaled=p=>Number((p*targetMax/100).toFixed(5))
+  const grade=scaled(final)
+  if(!Number.isFinite(grade)||grade<0||grade>targetMax)throw Error('Check the Moodle grade scale.')
+  if(!live&&policy!=='separate'&&original!==null&&grade<=scaled(original))return skip('Original grade kept')
+  if(current){
+   if(!current.has(id))return skip('ID missing from Moodle file')
+   const prior=current.get(id)
+   if(prior!==null&&(policy!=='higher'||grade<=prior))return skip('Moodle grade kept')
+  }
+  rows.push([id,name,grade])
+ }
+ if(live){
+  for(const x of Object.values(a.students))consider(x.uid||x.name,x.answers,null)
+ }else{
+  if(a.policy!=='separate'&&a.original?.length!==a.ids.length)throw Error('Check the original grades before exporting.')
+  const attempts=new Map(a.attempts.map(x=>[x.id,x]))
+  if(attempts.size!==a.attempts.length)throw Error('Duplicate attempts. Check the gradebook.')
+  a.ids.forEach((id,i)=>{
+   const x=attempts.get(id)
+   consider(id,x?.done&&x.submitted?x.answers:null,a.original?.[i])
+  })
+ }
+ return {target,rows,skips:[...skips]}
+}
+function updateCSV(rows){
+ if(!rows.length||rows.some(row=>row.length!==3||!Number.isFinite(row[2])))throw Error('No valid grades to export.')
+ // A formula-escaped ID would no longer match the Moodle account.
+ if(rows.some(([id])=>/^[=+@-]/.test(id)))throw Error('Check student IDs beginning with a formula character before importing.')
+ const cell=x=>'"'+String(x).replace(/^(\s*[=+@-])/,"'$1").replaceAll('"','""')+'"'
+ return '\uFEFF'+[['ID number','Name','Grade'],...rows].map(row=>row.map(cell).join(',')).join('\r\n')
+}
+// Optional comparison with a current Moodle gradebook export. The file stays in the browser.
+function moodleGradebook(text){
+ if(/[\0\uFFFD]/.test(text))throw Error('Choose a UTF-8 Moodle gradebook CSV.')
+ for(const sep of [',',';','\t']){
+  let parsed
+  try{parsed=sheetRows(text.replace(/^\uFEFF/,''),sep)}catch{continue}
+  const [headers,...body]=parsed
+  const ids=headers.flatMap((h,i)=>['idnumber','studentid','studentnumber','學號','編號','id號碼','学号'].includes(h.toLowerCase().replace(/[\s_-]/g,''))?[i]:[])
+  if(headers.length<2||ids.length!==1)continue
+  const idIndex=ids[0]
+  const columns=headers.flatMap((label,i)=>i===idIndex||!label.trim()?[]:[{label,i}])
+  return {columns,read(index,max){
+   if(!columns.some(c=>c.i===index))throw Error('Choose the Moodle column containing points.')
+   const grades=new Map()
+   for(const row of body){
+    const id=row[idIndex].trim(),value=row[index].trim()
+    if(!id)continue
+    if(grades.has(id))throw Error('Duplicate ID in the Moodle gradebook. Check the file.')
+    if(value===''||value==='-'||value==='–')grades.set(id,null)
+    else{
+     if(!/^\d+(\.\d+)?$/.test(value)||Number(value)>max)throw Error('Choose a numeric points column and check its maximum. Use a decimal point.')
+     grades.set(id,Number(value))
+    }
+   }
+   return grades
+  }}
+ }
+ throw Error('Choose a Moodle gradebook CSV with a single ID number column.')
+}
+
+function gradeActions(handler,released){
+ return '<div class="row gradeActions"><button onclick="'+handler+'(this)" title="Raw points for review only">Review CSV</button>'+
+ (released?'<button class=primary onclick="'+handler+'(this,true)">Moodle update</button>':'<small class=muted>Release grades to enable Moodle updates.</small>')+'</div>'
+}
+function showGradeUpdate(a,desk,filename){
+ const target=updateTarget(a,desk)
+ const dialog=document.createElement('dialog')
+ dialog.className='codeDialog'
+ dialog.style.width='min(540px,94vw)'
+ dialog.style.maxWidth='94vw'
+ dialog.setAttribute('aria-labelledby','gradeUpdateTitle')
+ dialog.innerHTML='<div class=between><h2 id=gradeUpdateTitle>Moodle update</h2><button type=button data-close>Close</button></div>'+
+  '<strong>'+E(target.label)+'</strong><p>'+E(target.hint)+'</p>'+
+  '<label class=field>Moodle maximum points<input id=gradeMaximum type=number min=0.00001 step=any required value="'+(target.max??'')+'"></label>'+
+  '<details><summary style="cursor:pointer">Compare with a Moodle gradebook CSV</summary>'+
+  '<p class=muted>Optional. Use a fresh UTF-8 export with ID numbers and grades in points. The file stays in this browser. Existing Moodle scores are protected except for improvements under Highest.</p>'+
+  '<input type=file id=gradeBackup aria-label="Current Moodle gradebook" accept=".csv,.tsv,.txt" style="width:100%">'+
+  '<label class=field style="display:none" id=gradeColumnLabel>Moodle grade item<select id=gradeColumn></select></label></details>'+
+  '<p id=gradeNotice class=muted></p><div id=gradePreview aria-live=polite></div>'+
+  '<p class=muted>Back up your Moodle gradebook first. In the import preview, match ID number to useridnumber, ignore Name and map Grade to the intended grade item. Check its maximum before saving.</p>'+
+  '<div class=row><button class=primary type=button id=gradeDownload disabled>Download Moodle CSV</button></div>'
+ document.body.append(dialog)
+ dialog.onclose=()=>dialog.remove()
+ const get=key=>dialog.querySelector('#'+key)
+ const max=get('gradeMaximum'),file=get('gradeBackup'),column=get('gradeColumn'),output=get('gradePreview'),download=get('gradeDownload')
+ dialog.querySelector('[data-close]').onclick=()=>dialog.close()
+ let sheet=null,version=0,csv=null
+ function reset(message){
+  download.disabled=true
+  csv=null
+  output.textContent=message
+ }
+ function preview(){
+  reset('')
+  try{
+   const scale=max.valueAsNumber
+   if(!max.checkValidity()||!Number.isFinite(scale))throw Error('Enter the Moodle grade item maximum.')
+   if(file.files.length&&(!sheet||column.value===''))throw Error('Choose the matching Moodle grade column before downloading.')
+   const current=sheet?.read(Number(column.value),scale)
+   const {rows,skips}=gradeUpdates(a,desk,scale,current)
+   const summary=skips.map(([reason,n])=>E(reason)+' · '+n).join('<br>')
+   output.innerHTML='<p><strong>'+(rows.length?rows.length+' grade'+(rows.length===1?'':'s')+' to update':'No grades to update')+'</strong></p>'+
+    (summary?'<p class=muted>'+summary+'</p>':'')+
+    (rows.length?'<div class=scroll style="max-height:180px"><table style="width:100%"><thead><tr><th>ID number</th><th>Name</th><th>Grade / '+scale+'</th></tr></thead><tbody>'+
+     rows.map(row=>'<tr>'+row.map(v=>'<td>'+E(v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>':'')
+   if(rows.length){csv=updateCSV(rows);download.disabled=false}
+  }catch(e){reset(e.message)}
+ }
+ function notice(){
+  get('gradeNotice').textContent=file.files.length?'Only IDs matched in the selected file can be updated.':'Using Spin records only. Compare a current CSV to protect changes made in Moodle.'
+ }
+ file.onchange=async()=>{
+  const request=++version
+  reset('Checking file…')
+  sheet=null
+  column.replaceChildren(new Option('Choose a column',''))
+  get('gradeColumnLabel').style.display='none'
+  notice()
+  if(!file.files.length){preview();return}
+  try{
+   const source=await file.files[0].text()
+   if(request!==version)return
+   sheet=moodleGradebook(source)
+   for(const c of sheet.columns)column.add(new Option((c.i+1)+' · '+c.label,String(c.i)))
+   get('gradeColumnLabel').style.display='block'
+   preview()
+  }catch(e){if(request===version)reset(e.message)}
+ }
+ max.oninput=column.onchange=preview
+ download.onclick=()=>{
+  preview()
+  if(!csv)return
+  saveGradeCSV(csv,'Moodle-update-'+filename)
+ }
+ notice()
+ preview()
+ dialog.showModal()
 }

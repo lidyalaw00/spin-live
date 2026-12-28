@@ -195,10 +195,10 @@ function liveSheet(j){
 }
 function liveBook(j){
  const [h,...rows]=liveSheet(j)
- return title('Gradebook','Live quiz · '+j.attempts.length+' participants',B('Export CSV','exportFile(this)','primary'))+
+ return title('Gradebook','Live quiz · '+j.attempts.length+' participants',gradeActions('exportFile',j.released))+
  '<section>'+selector()+'<div class=between>'+tag(j.released?'Released':'Provisional',j.released?'green':'yellow')+B(j.released?'Review responses':'Grade answers',"go('Grading')")+'</div>'+
  (rows.length?table(h,rows.map(row=>row.map(v=>E(v===''?'—':v)))):'<p>No participants joined this room.</p>')+
- '<p class=muted>Missing answers count as zero. Totals appear once all submitted responses have been graded.</p></section>'
+ '<p class=muted>Unanswered questions count as zero. Use Review CSV for checking scores only. Blank totals can clear Moodle grades.</p></section>'
 }
 function initialTab(){
  const t=query.get('tab')
@@ -353,16 +353,20 @@ async function release(){
  else await call('publish',{job:selected})
  await go('Gradebook')
 }
-function scores(j){return j.ids.map((id,i)=>{let x=j.attempts.find(y=>y.id===id),a=j.original[i],done=x?.done&&x.answers.every(v=>v.score!==null),b=done?Math.round(x.answers.reduce((s,v)=>s+v.score,0)*10000/j.max)/100:null
- let final=j.policy==='separate'?b:j.policy==='higher'&&a!=null&&b!=null?Math.max(a,b):a??b
- return [id,person(id).name,a==null?'':+a.toFixed(2),b??'',final==null?'':+final.toFixed(2),done?(x.submitted?'Graded':'Expired'):x?.done?'Pending':now()>j.end?'Missed':x?'In progress':'Assigned']})}
+function scores(j){return j.ids.map((id,i)=>{
+ const x=j.attempts.find(y=>y.id===id),a=j.original[i]
+ const points=x?.done&&x.submitted?finalPoints(j.qs,x.answers,false):null
+ const b=points===null?null:points*100/j.max,final=makeupResult(j.policy,a,b)
+ const pct=v=>v==null?'':+v.toFixed(2)
+ return [id,person(id).name,pct(a),pct(b),pct(final),b!==null?'Graded':x?.done?(x.submitted?'Pending':'Expired'):now()>j.end?'Missed':x?'In progress':'Assigned']
+})}
 const headings=['ID number','Name','Original %','Make-up %','Final %','Status']
-function book(){let j=job();if(j?.code)return liveBook(j);if(!j)return title('Gradebook','Completed live quizzes and assigned make-ups will appear here.');return title('Gradebook','Original grades are preserved.',B('Export CSV','exportFile(this)','primary'))+'<section>'+selector()+'<div class=between>'+tag(({missing:'Replace missing only',higher:'Highest score',separate:'Separate score'})[j.policy])+status(j)+'</div>'+table(headings,scores(j).map(row=>row.map(v=>E(v===''?'—':v))))+'<p class=muted>This table shows percentages. The CSV contains raw make-up points out of '+j.max+' and leaves incomplete totals blank. In separate mode, Final is the make-up percentage.</p></section>'}
-function exportFile(button){
+function book(){let j=job();if(j?.code)return liveBook(j);if(!j)return title('Gradebook','Completed live quizzes and assigned make-ups will appear here.');return title('Gradebook','Original grades are preserved.',gradeActions('exportFile',j.released))+'<section>'+selector()+'<div class=between>'+tag(({missing:'Replace missing only',higher:'Highest score',separate:'Separate score'})[j.policy])+status(j)+'</div>'+table(headings,scores(j).map(row=>row.map(v=>E(v===''?'—':v))))+'<p class=muted>This table shows percentages. Review CSV contains raw make-up points out of '+j.max+'. Only Moodle update applies the grade policy. Blank totals in the review file can clear Moodle grades.</p></section>'}
+function exportFile(button,update=false){
  const j=job()
  const loadRoom=j.code?()=>call('state',{code:j.code}):null
  const file=(j.code?'QM-':'QM-makeup-')+selected+'.csv'
- return downloadGrades(button,()=>call('desk'),loadRoom,j.id,file).catch(e=>say(e.message))
+ return downloadGrades(button,()=>call('desk'),loadRoom,j.id,file,update).catch(e=>say(e.message))
 }
 async function mine(){
  admin=false;let m=await call('mine');student=m.student;delay=m.now-Date.now();tab='Student'
